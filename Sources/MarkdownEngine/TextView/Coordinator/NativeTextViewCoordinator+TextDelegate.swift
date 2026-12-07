@@ -268,7 +268,10 @@ extension NativeTextViewCoordinator {
         let extFenceStructureChanged = pendingExtFenceTouched
             || editWindowTouchesExtensionFence(in: fullText, around: safeEditedRange)
         pendingExtFenceTouched = false
-        if codeBlockStructureChanged || extFenceStructureChanged {
+        let touchesReadmeHTML = !styledReadmeHTML.markers.isEmpty || !parsed.readmeHTML.markers.isEmpty
+        let readmeStructureChanged = touchesReadmeHTML && (!singleTrackedEdit || lengthDelta == Int.min
+            || !parsed.readmeHTML.matchesMarkers(of: styledReadmeHTML, after: safeEditedRange, delta: lengthDelta))
+        if codeBlockStructureChanged || extFenceStructureChanged || readmeStructureChanged {
             effectiveParagraphCandidates = [NSRange(location: 0, length: fullText.length)]
         }
         // Restyle only latex/imageEmbed paragraphs the EDIT touches (mirrors the
@@ -499,6 +502,8 @@ extension NativeTextViewCoordinator {
 
         let shouldSkipSelectionRestyle = pendingEditedRange != nil
         let tokensChanged = activeTokenIndices != prevActive
+        let readmeSelectionChanged = parsed.readmeHTML.activeRanges(for: selRange)
+            != parsed.readmeHTML.activeRanges(for: styledReadmeSelection)
         // Caret crossings in/out of `- [ ]` syntax need a restyle too: task
         // checkboxes aren't tracked as tokens, so `tokensChanged` won't
         // notice them, but the styler suppresses the checkbox glyph while
@@ -559,7 +564,7 @@ extension NativeTextViewCoordinator {
         } else if isDragSelecting {
             needsRestyleAfterDrag = true
         } else if tokensChanged || taskSyntaxChanged || hrLineChanged || bulletSyntaxChanged
-                    || selectionSpanChanged || needsRestyleAfterDrag {
+                    || selectionSpanChanged || readmeSelectionChanged || needsRestyleAfterDrag {
             needsRestyleAfterDrag = false
             // Candidates are built ONLY when a restyle actually runs — this
             // used to happen unconditionally on every selection change,

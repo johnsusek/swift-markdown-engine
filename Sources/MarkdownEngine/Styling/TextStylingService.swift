@@ -64,6 +64,7 @@ struct TextStylingService {
         precomputedTokens: [MarkdownToken]? = nil,
         classified: MarkdownStyler.ClassifiedStyleTokens? = nil,
         precomputedBlocks: [Block]? = nil,
+        readmeHTML: ReadmeHTML? = nil,
         sourceText: String? = nil,
         content: RestyleContent = .all,
         configuration: MarkdownEditorConfiguration = .default
@@ -98,6 +99,7 @@ struct TextStylingService {
                 precomputedTokens: precomputedTokens,
                 classified: classified,
                 precomputedBlocks: precomputedBlocks,
+                precomputedReadmeHTML: readmeHTML,
                 scopedRanges: paragraphs,
                 configuration: configuration
             )

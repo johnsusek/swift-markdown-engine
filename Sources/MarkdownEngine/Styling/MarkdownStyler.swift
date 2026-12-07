@@ -206,6 +206,7 @@ enum MarkdownStyler {
         precomputedTokens: [MarkdownToken]? = nil,
         classified: ClassifiedStyleTokens? = nil,
         precomputedBlocks: [Block]? = nil,
+        precomputedReadmeHTML: ReadmeHTML? = nil,
         scopedRanges: [NSRange]? = nil,
         configuration: MarkdownEditorConfiguration = .default
     ) -> [StyledRange] {
@@ -240,6 +241,10 @@ enum MarkdownStyler {
         result += styleImageLinks(ctx)
         let imgMs = Double(DispatchTime.now().uptimeNanoseconds - imgT0) / 1_000_000
         result += styleTables(ctx)
+        if configuration.rendersReadmeHTML {
+            let html = precomputedReadmeHTML ?? ReadmeHTML(ctx.nsText, tokens: ctx.tokens)
+            applyReadmeHTML(html, selection: selection, ctx: ctx, to: &result)
+        }
         PerfTrace.note { "  styleAttributes: ast=\(String(format: "%.2f", astMs))ms latex+img4=\(String(format: "%.2f", imgMs))ms styledRanges=\(result.count)" }
         return result
     }

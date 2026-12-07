@@ -97,6 +97,8 @@ extension NativeTextViewCoordinator {
         if rawMode {
             // Base attributes only — the source stays verbatim and unstyled.
             activeTokenIndices = []
+            styledReadmeHTML = ReadmeHTML()
+            styledReadmeSelection = nil
             // Raw mode draws no code-block overlays; drop the styled document's
             // tokens so a later no-`parsed` refresh doesn't substring this text
             // with them.
@@ -118,6 +120,8 @@ extension NativeTextViewCoordinator {
             // Hide caret from styling when read-only, else clicks reveal raw token syntax.
             let styledSelection = restoredSelection ?? textView.selectedRange()
             let caretLocation = textView.isEditable ? styledSelection.location : -1
+            styledReadmeHTML = parsed.readmeHTML
+            styledReadmeSelection = textView.isEditable ? styledSelection : nil
             activeTokenIndices = activeTokenIndices(
                 parsed: parsed,
                 selection: styledSelection,
@@ -145,6 +149,7 @@ extension NativeTextViewCoordinator {
                 // Same parse the tokens came from; without it the styler ran the
                 // block parser a SECOND time over the whole document per open.
                 precomputedBlocks: parsed.blocks,
+                precomputedReadmeHTML: parsed.readmeHTML,
                 configuration: configuration
             )
             // scoped=nil is the point: the rebuild passes no scopedRanges, so
@@ -236,10 +241,23 @@ extension NativeTextViewCoordinator {
             configuration: configuration
         )
 
+        var candidates = paragraphCandidates
+        let selection = textView.isEditable ? textView.selectedRange() : nil
+        var readmeHTML: ReadmeHTML?
+        if configuration.rendersReadmeHTML, case .all = content {
+            let text = sourceText ?? textView.string
+            let html = parsedDocument(for: text).readmeHTML
+            let changes = html.activeRanges(for: selection).symmetricDifference(html.activeRanges(for: styledReadmeSelection))
+            candidates += changes.map { (text as NSString).paragraphRange(for: $0) }
+            styledReadmeHTML = html
+            styledReadmeSelection = selection
+            readmeHTML = html
+        }
+
         let wideTableAnchorRanges = TextStylingService.restyle(
             textView: textView,
             layoutBridge: layoutBridge,
-            paragraphCandidates: paragraphCandidates,
+            paragraphCandidates: candidates,
             baseFont: baseFont,
             paragraphStyle: paragraphStyle,
             caretLocation: textView.isEditable ? textView.selectedRange().location : -1,
@@ -254,6 +272,7 @@ extension NativeTextViewCoordinator {
             precomputedTokens: tokens,
             classified: classified,
             precomputedBlocks: blocks,
+            readmeHTML: readmeHTML,
             sourceText: sourceText,
             content: content,
             configuration: configuration
@@ -338,6 +357,7 @@ extension NativeTextViewCoordinator {
         let parsed = ParsedDocument(
             tokens: tokens,
             blocks: parseState.currentBlocks,
+            readmeHTML: configuration.rendersReadmeHTML ? ReadmeHTML(nsText, tokens: tokens) : ReadmeHTML(),
             codeTokens: codeTokens,
             latexTokens: latexTokens,
             blockLatexTokens: blockLatexTokens,
@@ -461,7 +481,11 @@ extension NativeTextViewCoordinator {
             documentText = textView.string
             parsed = parsedDocument(for: documentText)
         }
-        guard !parsed.tableParagraphRanges.isEmpty else { return [] }
+        let collapsed = parsed.readmeHTML.collapsedBodies(for: textView.isEditable ? textView.selectedRange() : nil)
+        let tableParagraphs = parsed.tableParagraphRanges.filter { table in
+            !collapsed.contains { NSIntersectionRange(table, $0).length > 0 }
+        }
+        guard !tableParagraphs.isEmpty else { return [] }
 
         let nsText = documentText as NSString
         activeTokenIndices = activeTokenIndices(
@@ -472,7 +496,7 @@ extension NativeTextViewCoordinator {
         )
         return restyleTextView(
             textView,
-            paragraphCandidates: parsed.tableParagraphRanges,
+            paragraphCandidates: tableParagraphs,
             tokens: parsed.tokens,
             classified: parsed.classified,
             blocks: parsed.blocks,
