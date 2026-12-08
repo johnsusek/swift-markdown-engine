@@ -1121,15 +1121,18 @@ extension NativeTextViewCoordinator {
                 }
             }
         }
-        let activation: MarkdownLinkActivation?
-        if onLinkActivation != nil || link is String {
-            activation = linkActivation(at: charIndex, in: textView)
-        } else {
-            activation = nil
-        }
+        let activation = linkActivation(at: charIndex, in: textView)
         if let activation, onLinkActivation?(activation) == true {
             (textView as? NativeTextView)?.linkClickDidNavigate = true
             isWikiLinkActive = false
+            return true
+        }
+        // A `#fragment` the host left alone jumps to its heading. One that
+        // names no heading goes nowhere: it never leaves the document, and
+        // AppKit would open the URL it is styled with (`https://#usage`).
+        if let activation, activation.kind == .inlineLink, activation.destination.hasPrefix("#") {
+            _ = scrollToHeading(anchoredBy: String(activation.destination.dropFirst()), in: textView)
+            (textView as? NativeTextView)?.linkClickDidNavigate = true
             return true
         }
         if activation?.kind == .inlineLink || activation?.kind == .autolink {

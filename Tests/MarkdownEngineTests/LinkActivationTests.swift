@@ -141,7 +141,9 @@ struct LinkActivationTests {
 
                 let hostHandled = mode == .handled
                 let legacyWikiRoute = !hostHandled && linkCase.kind == .wikiLink
-                #expect(handled == (hostHandled || legacyWikiRoute))
+                // A `#fragment` the host declines stays with the editor.
+                let editorRoute = !hostHandled && linkCase.destination.hasPrefix("#")
+                #expect(handled == (hostHandled || legacyWikiRoute || editorRoute))
                 #expect(fixture.textView.linkClickDidNavigate)
                 #expect(wikiClicks == (legacyWikiRoute ? [linkCase.destination] : []))
 
