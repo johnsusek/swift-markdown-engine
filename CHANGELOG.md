@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `ImageEmbedStyle.resizeHandle` (`ImageResizeHandleStyle`) puts a grip on the open image's bottom-right corner and a line round the image. Dragging it writes the width into the text as `![[Name|300]]`, live, in steps of `step` points and as one undo step ("Resize Image"). At the column's edge the width comes out again (an image narrower than the column gets the column's width instead), and a double-click takes it out. Off by default. With a handle the widest image stops short of the column by the grip's overhang (`diameter / 2 + lineWidth`), so the grip stays on the corner at full width: the text view clips at the column.
+- `onLinkActivation` lets hosts handle link destinations and source ranges before default navigation.
 
 ### Changed
 - An image embed's size shows in its display form: `![[Name|<id>|300]]` displays as `![[Name|300]]`, only the id hidden, as a link's is. The size used to be hidden with the id, so the width an image was drawn at could neither be seen nor edited in the text. Storage still writes the id right after the name.
@@ -21,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An editor taken off screen is freed, with its text and its layout (#227). NotificationCenter kept every editor ever shown alive: the two observers that follow the viewport's size and scroll were never removed, and they held the scroll view, the text view and the coordinator. Finder's Quick Look preview builds an editor for every Markdown file it shows, in a process it keeps running, so the memory piled up file after file (7.5 GB reported). A parked editor (`parkingKey`) keeps its observers until it is let go.
 - Rendered tables no longer pile up in memory (#227). A table's image keeps its bitmap once it has been drawn, about 8 MB for a table that fills a 700 pt column, and the cache of those images was bounded only by count (2048), so a process that outlives its editors, as Quick Look's does, kept every table it had shown. The cache now holds at most 64 MB of them. A wide table also gets its image only once it comes within a screen of the viewport: its scrolling view used to turn every wide table in the document into a bitmap at mount, on screen or not.
 - `MarkdownEngineLatex` holds SwiftMath at 1.7.x. SwiftMath 1.8.0 (2 December) breaks a formula into lines at its label's current width, and the bridge typesets before it gives the label a size, so a package resolved fresh got 1.8.0 and an inline formula came out at the size of the block one (seen on macOS 15). Moving to 1.8 is a change of its own.
+- Inline links retain escaped brackets in their labels, including their full destination and UTF-16 source range.
 
 ## [0.16.0] - 2026-11-15
 
