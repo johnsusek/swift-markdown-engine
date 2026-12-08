@@ -283,7 +283,7 @@ struct ContentView: View {
         config.extensions = seamsEnabled
             ? [
                 HighlightExtension(), StrikethroughExtension(),
-                AlertExtension(), FootnoteExtension(), EmojiExtension(aliases: demoEmoji),
+                HTMLExtension(), AlertExtension(), FootnoteExtension(), EmojiExtension(aliases: demoEmoji),
             ]
             : []
 
@@ -431,6 +431,16 @@ app supplies, and `FootnoteExtension` numbers footnotes[^seam] and links them.
 > [!TIP]
 > `AlertExtension` turns a blockquote that opens with `[!TIP]` into a \
 GitHub alert.
+
+`HTMLExtension` renders the HTML READMEs use: press <kbd>⌘</kbd><kbd>B</kbd>, \
+H<sub>2</sub>O, and
+
+<details>
+<summary>a disclosure that opens when the caret enters it</summary>
+
+Hidden until then.
+
+</details>
 
 [^seam]: A click on the number jumps back to the reference.
 """

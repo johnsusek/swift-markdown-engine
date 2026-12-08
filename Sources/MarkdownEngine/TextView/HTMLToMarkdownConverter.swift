@@ -28,6 +28,12 @@ enum HTMLToMarkdownConverter {
         return rendered.isEmpty ? nil : rendered
     }
 
+    /// `html` as inline Markdown on one line, as a table cell holds it.
+    static func inlineMarkdown(fromHTML html: String) -> String {
+        var sawTag = false
+        return renderInlineChildren(parse(html, sawTag: &sawTag).children).htmlTrimmed
+    }
+
     // MARK: - DOM
 
     private final class Node {

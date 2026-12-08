@@ -474,7 +474,8 @@ extension NativeTextViewCoordinator {
     /// Width changes cannot alter non-table Markdown styling. Reuse the
     /// current parse and its indexed table paragraphs, then run only the table
     /// renderer so a resize does not traverse the generic AST or unrelated
-    /// image passes.
+    /// image passes. Document extensions name their own width-dependent
+    /// paragraphs, which restyle with them.
     func restyleTablesForWidthChange(in textView: NSTextView) -> [NSRange] {
         let documentText: String
         let parsed: ParsedDocument
@@ -488,18 +489,39 @@ extension NativeTextViewCoordinator {
             documentText = textView.string
             parsed = parsedDocument(for: documentText)
         }
-        guard !parsed.tableParagraphRanges.isEmpty else { return [] }
-
         let nsText = documentText as NSString
+        // Inside a closed `<details>` nothing shows, so nothing refits.
+        let collapsed = parsed.documentScans.collapsedRanges(for: textView.isEditable ? textView.selectedRange() : nil)
+        let shown = { (paragraph: NSRange) in !collapsed.contains { NSIntersectionRange(paragraph, $0).length > 0 } }
+        let tableParagraphs = parsed.tableParagraphRanges.filter(shown)
+        let extensionParagraphs = parsed.documentScans.widthDependentParagraphs(in: nsText).filter(shown)
+        guard !tableParagraphs.isEmpty || !extensionParagraphs.isEmpty else { return [] }
+
         activeTokenIndices = activeTokenIndices(
             parsed: parsed,
             selection: textView.selectedRange(),
             in: nsText,
             suppressed: !textView.isEditable
         )
-        return restyleTextView(
+        // A document extension's width-dependent blocks (HTML images and
+        // tables) restyle in full. Their wide tables join the Markdown ones
+        // in the result, which the caller takes for every wide table there is.
+        var wideTableAnchorRanges: [NSRange] = []
+        if !extensionParagraphs.isEmpty {
+            wideTableAnchorRanges += restyleTextView(
+                textView,
+                paragraphCandidates: extensionParagraphs,
+                tokens: parsed.tokens,
+                classified: parsed.classified,
+                blocks: parsed.blocks,
+                sourceText: documentText
+            )
+        }
+        guard !tableParagraphs.isEmpty else { return wideTableAnchorRanges }
+
+        return wideTableAnchorRanges + restyleTextView(
             textView,
-            paragraphCandidates: parsed.tableParagraphRanges,
+            paragraphCandidates: tableParagraphs,
             tokens: parsed.tokens,
             classified: parsed.classified,
             blocks: parsed.blocks,

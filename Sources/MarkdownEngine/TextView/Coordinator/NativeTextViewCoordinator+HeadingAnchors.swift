@@ -46,25 +46,33 @@ extension NativeTextViewCoordinator {
             ranges.forEach(syntax.add(in:))
         }
 
+        // A document extension's headings (`<h2>Usage</h2>`) are numbered
+        // with Markdown's, in document order. A jump to one of them goes to
+        // the end of its element, a jump to a Markdown heading to its line.
+        var headings = parsed.tokens.filter { $0.kind == .heading }.map { (title: $0.contentRange, range: $0.range, isElement: false) }
+        headings += parsed.documentScans.headings.map { ($0.title, $0.range, true) }
+        headings.sort { $0.title.location < $1.title.location }
+
         var seen: [String: Int] = [:]
-        for heading in parsed.tokens where heading.kind == .heading {
-            let title = heading.contentRange
+        for heading in headings {
+            let title = heading.title
             let units = (title.location..<NSMaxRange(title)).filter { !syntax.contains($0) }.map(text.character(at:))
             let shown = String(utf16CodeUnits: units, count: units.count)
             let tagless = Self.htmlTag.stringByReplacingMatches(
                 in: shown, range: NSRange(location: 0, length: (shown as NSString).length), withTemplate: ""
             )
-            let words = HTMLToMarkdownConverter.decodeHTMLEntities(tagless).trimmingCharacters(in: .whitespaces).lowercased()
+            let words = HTMLToMarkdownConverter.decodeHTMLEntities(tagless).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             let kept = words.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || " -_".unicodeScalars.contains($0) }
             let slug = String(String.UnicodeScalarView(kept)).replacingOccurrences(of: " ", with: "-")
             let repeats = seen[slug, default: 0]
             seen[slug] = repeats + 1
-            if name.lowercased() == (repeats == 0 ? slug : "\(slug)-\(repeats)") {
-                let line = text.lineRange(for: heading.range)
-                var end = NSMaxRange(line)
-                while end > line.location, CharacterSet.newlines.contains(UnicodeScalar(text.character(at: end - 1)) ?? " ") { end -= 1 }
-                return NSRange(location: line.location, length: end - line.location)
-            }
+            guard name.lowercased() == (repeats == 0 ? slug : "\(slug)-\(repeats)") else { continue }
+            if heading.isElement { return heading.range }
+
+            let line = text.lineRange(for: heading.range)
+            var end = NSMaxRange(line)
+            while end > line.location, CharacterSet.newlines.contains(UnicodeScalar(text.character(at: end - 1)) ?? " ") { end -= 1 }
+            return NSRange(location: line.location, length: end - line.location)
         }
         return nil
     }

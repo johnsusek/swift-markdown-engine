@@ -48,6 +48,18 @@ protocol DocumentScan {
     func anchor(named name: String) -> NSRange?
     /// The whole source of the link this scan draws at `location`.
     func link(at location: Int) -> NSRange?
+    /// Headings this scan draws. They take part in `#anchor` slugs along
+    /// with Markdown's, in document order.
+    var headings: [DocumentHeading] { get }
+    /// Source hidden behind a closed construct, which a width change skips.
+    /// `selection` is nil in a read-only editor.
+    func collapsedRanges(for selection: NSRange?) -> [NSRange]
+    /// Whether spelling marks stay off `range`.
+    func suppressesSpelling(in range: NSRange) -> Bool
+    /// Paragraphs to restyle when the column width changes.
+    func widthDependentParagraphs(in text: NSString) -> [NSRange]
+    /// Paragraphs to restyle when the appearance changes.
+    func appearanceDependentParagraphs(in text: NSString) -> [NSRange]
 }
 
 extension DocumentScan {
@@ -55,6 +67,19 @@ extension DocumentScan {
     var claimed: [NSRange] { [] }
     func anchor(named name: String) -> NSRange? { nil }
     func link(at location: Int) -> NSRange? { nil }
+    var headings: [DocumentHeading] { [] }
+    func collapsedRanges(for selection: NSRange?) -> [NSRange] { [] }
+    func suppressesSpelling(in range: NSRange) -> Bool { false }
+    func widthDependentParagraphs(in text: NSString) -> [NSRange] { [] }
+    func appearanceDependentParagraphs(in text: NSString) -> [NSRange] { [] }
+}
+
+/// A heading a document extension draws.
+struct DocumentHeading {
+    /// The whole element, which a jump to the heading selects the end of.
+    let range: NSRange
+    /// The text its anchor is made from.
+    let title: NSRange
 }
 
 extension MarkdownEditorConfiguration {
@@ -105,6 +130,16 @@ struct DocumentScans {
     func link(at location: Int) -> NSRange? {
         scans.lazy.compactMap { $0.link(at: location) }.first
     }
+
+    var headings: [DocumentHeading] { scans.flatMap(\.headings) }
+
+    func collapsedRanges(for selection: NSRange?) -> [NSRange] { scans.flatMap { $0.collapsedRanges(for: selection) } }
+
+    func suppressesSpelling(in range: NSRange) -> Bool { scans.contains { $0.suppressesSpelling(in: range) } }
+
+    func widthDependentParagraphs(in text: NSString) -> [NSRange] { scans.flatMap { $0.widthDependentParagraphs(in: text) } }
+
+    func appearanceDependentParagraphs(in text: NSString) -> [NSRange] { scans.flatMap { $0.appearanceDependentParagraphs(in: text) } }
 
     /// Whether `edit` left every marker in place, shifted by `delta` past the
     /// edit. When it did, the edit cannot have changed any construct's extent.

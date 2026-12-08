@@ -215,6 +215,11 @@ final class NativeTextView: NSTextView {
         if let name = configuration.services.syntaxHighlighter.appearanceDidChangeNotification {
             NotificationCenter.default.post(name: name, object: self)
         }
+        // A document extension can pick its content by appearance (a `<picture>`'s dark source).
+        if !configuration.documentExtensions.isEmpty, let coordinator = delegate as? NativeTextViewCoordinator {
+            let paragraphs = coordinator.parsedDocument(for: string).documentScans.appearanceDependentParagraphs(in: string as NSString)
+            if !paragraphs.isEmpty { coordinator.restyleParagraphs(paragraphs, in: self) }
+        }
     }
 
     // setMarkedText skips textDidChange, so restyle the marked paragraph to apply markdown attrs.

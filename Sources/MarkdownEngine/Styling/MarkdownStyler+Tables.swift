@@ -23,6 +23,9 @@ extension MarkdownStyler {
         let header: [String]
         let alignments: [TableAlignment]
         let rows: [[String]]
+        /// Whether the first row is a header: bold, on a filled band. An HTML
+        /// table without `<th>` cells has none.
+        var hasHeader = true
     }
 
     /// Rendered-table image cache. A table's pixels depend only on its source,
@@ -247,55 +250,11 @@ extension MarkdownStyler {
             // (occurrence bookkeeping above already ran, keeping IDs stable).
             if ctx.outsideScope(token.range) { continue }
 
-            // See renderTable: resolve table colors under the text view's real appearance.
-            let renderAppearance = ctx.layoutBridge?.firstTextContainer?.textView?.effectiveAppearance
-                ?? NSApp.effectiveAppearance
-            // Cells wrap to the container width (Obsidian-style); the render
-            // only exceeds it when the per-column floors genuinely don't fit,
-            // in which case the scrollable overlay below takes over.
-            let containerWidth = effectiveContainerWidth(for: ctx)
-            let (image, rendered) = tableImage(
-                for: source,
-                parsed: parsed,
-                ctx: ctx,
-                appearance: renderAppearance,
-                availableWidth: containerWidth
-            )
-            if rendered { renderedCount += 1 }
-            let imageBounds = CGRect(x: 0, y: 0, width: image.size.width, height: image.size.height)
-            // Wide tables → scrollable mode (NSScrollView overlay); narrow → collapsed.
-            // Geometry is fractional in split-view and SwiftUI layouts. Use
-            // only a floating-point noise allowance here; a real sub-point
-            // overflow still needs horizontal scrolling.
-            let widthEpsilon = max(
-                image.size.width.ulp,
-                containerWidth.ulp
-            ) * 8
-            let isWide = image.size.width - containerWidth > widthEpsilon
-            let computedSourceID = stableTableSourceID(
-                for: source,
-                occurrenceIndex: occurrenceIndex
-            )
-            let mode: RenderedStandaloneBlockMode = isWide
-                ? .collapsedSourceScrollable(
-                    markerTexts: [],
-                    displayWidth: containerWidth,
-                    sourceID: computedSourceID
-                )
-                : .collapsedSource(markerTexts: [])
-            _ = appendRenderedStandaloneBlock(
-                for: token,
-                rawContent: source,
-                image: image,
-                imageBounds: imageBounds,
-                paragraphSpacingBefore: ctx.baseDefaultLineHeight * 0.5,
-                paragraphSpacing: ctx.baseDefaultLineHeight * 0.5,
-                alignment: .left,
-                mode: mode,
-                restyleOnWidthChange: true,
-                ctx: ctx,
-                attrs: &attrs
-            )
+            if appendTableBlock(
+                token: token, source: source, model: parsed, occurrenceIndex: occurrenceIndex, ctx: ctx, attrs: &attrs
+            ) {
+                renderedCount += 1
+            }
         }
         if tableCount > 0 {
             let ms = Double(DispatchTime.now().uptimeNanoseconds - tablesT0) / 1_000_000
@@ -303,6 +262,63 @@ extension MarkdownStyler {
             PerfTrace.note { "styleTables scanned=\(tableCount) tables (skipped=\(skippedCount)), re-rendered=\(renderedCount) NSImage in \(String(format: "%.2f", ms))ms (substring+meta=\(String(format: "%.2f", metaMs))ms)" }
         }
         return attrs
+    }
+
+    /// Renders `model` and collapses the table's source behind the image.
+    /// Returns whether the image was rendered rather than taken from the cache.
+    static func appendTableBlock(
+        token: MarkdownToken, source: String, model parsed: ParsedTable, occurrenceIndex: Int,
+        ctx: StylingContext, attrs: inout [StyledRange]
+    ) -> Bool {
+        // See renderTable: resolve table colors under the text view's real appearance.
+        let renderAppearance = ctx.layoutBridge?.firstTextContainer?.textView?.effectiveAppearance
+            ?? NSApp.effectiveAppearance
+        // Cells wrap to the container width (Obsidian-style); the render
+        // only exceeds it when the per-column floors genuinely don't fit,
+        // in which case the scrollable overlay below takes over.
+        let containerWidth = effectiveContainerWidth(for: ctx)
+        let (image, rendered) = tableImage(
+            for: source,
+            parsed: parsed,
+            ctx: ctx,
+            appearance: renderAppearance,
+            availableWidth: containerWidth
+        )
+        let imageBounds = CGRect(x: 0, y: 0, width: image.size.width, height: image.size.height)
+        // Wide tables → scrollable mode (NSScrollView overlay); narrow → collapsed.
+        // Geometry is fractional in split-view and SwiftUI layouts. Use
+        // only a floating-point noise allowance here; a real sub-point
+        // overflow still needs horizontal scrolling.
+        let widthEpsilon = max(
+            image.size.width.ulp,
+            containerWidth.ulp
+        ) * 8
+        let isWide = image.size.width - containerWidth > widthEpsilon
+        let computedSourceID = stableTableSourceID(
+            for: source,
+            occurrenceIndex: occurrenceIndex
+        )
+        let mode: RenderedStandaloneBlockMode = isWide
+            ? .collapsedSourceScrollable(
+                markerTexts: [],
+                displayWidth: containerWidth,
+                sourceID: computedSourceID
+            )
+            : .collapsedSource(markerTexts: [])
+        _ = appendRenderedStandaloneBlock(
+            for: token,
+            rawContent: source,
+            image: image,
+            imageBounds: imageBounds,
+            paragraphSpacingBefore: ctx.baseDefaultLineHeight * 0.5,
+            paragraphSpacing: ctx.baseDefaultLineHeight * 0.5,
+            alignment: .left,
+            mode: mode,
+            restyleOnWidthChange: true,
+            ctx: ctx,
+            attrs: &attrs
+        )
+        return rendered
     }
 
     // MARK: - Parsing
@@ -547,7 +563,7 @@ extension MarkdownStyler {
         // Pre-format every cell so width measurement and drawing share one NSAttributedString.
         let headerCells = table.header.map {
             formattedCellString(
-                $0, baseFont: baseFont, header: true, theme: theme,
+                $0, baseFont: baseFont, header: table.hasHeader, theme: theme,
                 codeBackgroundColor: codeBackgroundColor, latex: latex,
                 extensions: extensions
             )
@@ -685,13 +701,15 @@ extension MarkdownStyler {
         // Flipped image so AppKit handles the y-flip; a manual transform mirror would flip glyphs too.
         return NSImage(size: size, flipped: true) { _ in
             // Header row fill
-            headerFill.setFill()
-            NSBezierPath(rect: NSRect(
-                x: borderWidth,
-                y: borderWidth,
-                width: size.width - 2 * borderWidth,
-                height: rowContentHeights[0] + 2 * cellVPadding
-            )).fill()
+            if table.hasHeader {
+                headerFill.setFill()
+                NSBezierPath(rect: NSRect(
+                    x: borderWidth,
+                    y: borderWidth,
+                    width: size.width - 2 * borderWidth,
+                    height: rowContentHeights[0] + 2 * cellVPadding
+                )).fill()
+            }
 
             // Outer border
             borderColor.setStroke()
