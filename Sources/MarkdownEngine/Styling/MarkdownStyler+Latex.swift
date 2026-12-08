@@ -16,7 +16,7 @@ extension MarkdownStyler {
 
     static func styleBlockLatex(_ ctx: StylingContext) -> [StyledRange] {
         var attrs: [StyledRange] = []
-        for (idx, token) in ctx.scoped(ctx.blockLatexIndexed) {
+        for (idx, token) in ctx.scoped(ctx.blockLatexIndexed) where !ctx.outsideScope(token.range) {
             if MarkdownDetection.isInsideCodeBlock(range: token.range, codeTokens: ctx.codeTokens) { continue }
             let isActive = ctx.activeTokenIndices.contains(idx)
             let rawLatexContent = ctx.nsText.substring(with: token.contentRange)
@@ -93,7 +93,7 @@ extension MarkdownStyler {
             markerFontWidthCache[s] = w
             return w
         }
-        for (idx, token) in scopedLatex {
+        for (idx, token) in scopedLatex where !ctx.outsideScope(token.range) {
             if MarkdownDetection.isInsideCodeBlock(range: token.range, codeTokens: ctx.codeTokens) { continue }
             if tableRanges.contains(where: { tableRange in
                 token.range.location >= tableRange.location

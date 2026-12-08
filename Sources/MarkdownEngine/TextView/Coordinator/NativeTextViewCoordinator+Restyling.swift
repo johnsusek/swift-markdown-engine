@@ -444,11 +444,12 @@ extension NativeTextViewCoordinator {
                         classified: parsed.classified, blocks: parsed.blocks)
     }
 
-    /// Width changes cannot alter non-table Markdown styling. Reuse the
-    /// current parse and its indexed table paragraphs, then run only the table
-    /// renderer so a resize does not traverse the generic AST or unrelated
-    /// image passes.
-    func restyleTablesForWidthChange(in textView: NSTextView) -> [NSRange] {
+    /// Width changes alter only tables and standalone images. Reuse the
+    /// current parse and its indexed table and image paragraphs, then restyle
+    /// just those so a resize does not traverse the generic AST.
+    func restyleWidthDependentBlocks(in textView: NSTextView) -> [NSRange] {
+        guard !configuration.rawSourceMode else { return [] }
+
         let documentText: String
         let parsed: ParsedDocument
         if cachedParseGeneration == parseGeneration,
@@ -461,18 +462,35 @@ extension NativeTextViewCoordinator {
             documentText = textView.string
             parsed = parsedDocument(for: documentText)
         }
-        guard !parsed.tableParagraphRanges.isEmpty else { return [] }
-
         let nsText = documentText as NSString
+        let imageParagraphs = (parsed.classified.imageEmbed + parsed.classified.imageLink).compactMap {
+            $0.token.standaloneParagraphRange(in: nsText)
+        }
+        let tableParagraphs = parsed.tableParagraphRanges
+        guard !tableParagraphs.isEmpty || !imageParagraphs.isEmpty else { return [] }
+
         activeTokenIndices = activeTokenIndices(
             parsed: parsed,
             selection: textView.selectedRange(),
             in: nsText,
             suppressed: !textView.isEditable
         )
+        if !imageParagraphs.isEmpty {
+            restyleTextView(
+                textView,
+                paragraphCandidates: imageParagraphs,
+                tokens: parsed.tokens,
+                classified: parsed.classified,
+                blocks: parsed.blocks,
+                sourceText: documentText
+            )
+        }
+
+        guard !tableParagraphs.isEmpty else { return [] }
+
         return restyleTextView(
             textView,
-            paragraphCandidates: parsed.tableParagraphRanges,
+            paragraphCandidates: tableParagraphs,
             tokens: parsed.tokens,
             classified: parsed.classified,
             blocks: parsed.blocks,
