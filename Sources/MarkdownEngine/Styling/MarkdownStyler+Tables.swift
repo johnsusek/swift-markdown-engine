@@ -161,7 +161,9 @@ extension MarkdownStyler {
         // highlighted under one config and literal under another — those must
         // never share a cached image.
         let extensionKey = ctx.configuration.extensionRegistry.fingerprint
-        let key = (themeKeyPrefix(ctx: ctx, appearance: appearance) + "|x\(extensionKey)|w\(widthKey)|" + source) as NSString
+        let insets = ctx.configuration.table.cellInsets
+        let insetKey = "\(insets.horizontal)|\(insets.vertical)"
+        let key = (themeKeyPrefix(ctx: ctx, appearance: appearance) + "|x\(extensionKey)|w\(widthKey)|\(insetKey)|" + source) as NSString
         if let cached = tableImageCache.object(forKey: key) {
             return (cached, false)
         }
@@ -173,6 +175,7 @@ extension MarkdownStyler {
             latex: ctx.services.latex,
             appearance: appearance,
             availableWidth: availableWidth,
+            cellInsets: insets,
             extensions: ctx.configuration.extensions
         )
         tableImageCache.setObject(image, forKey: key, cost: tableImageCost(image.size))
@@ -288,7 +291,7 @@ extension MarkdownStyler {
                 rawContent: source,
                 image: image,
                 imageBounds: imageBounds,
-                paragraphSpacingBefore: ctx.baseDefaultLineHeight * 0.5,
+                paragraphSpacingBefore: ctx.configuration.table.topSpacing ?? ctx.baseDefaultLineHeight * 0.5,
                 paragraphSpacing: ctx.baseDefaultLineHeight * 0.5,
                 alignment: .left,
                 mode: mode,
@@ -526,11 +529,12 @@ extension MarkdownStyler {
         latex: any LatexRenderer,
         appearance: NSAppearance,
         availableWidth: CGFloat,
+        cellInsets: TextInsets,
         extensions: [any MarkdownExtension] = []
     ) -> NSImage {
         let columnCount = table.alignments.count
-        let cellHPadding: CGFloat = 12
-        let cellVPadding: CGFloat = 6
+        let cellHPadding = cellInsets.horizontal
+        let cellVPadding = cellInsets.vertical
         let borderWidth: CGFloat = 1
         // Resolve under the real appearance: `.withAlphaComponent()` freezes a dynamic color otherwise.
         func mutedColor(alpha: CGFloat) -> NSColor {
