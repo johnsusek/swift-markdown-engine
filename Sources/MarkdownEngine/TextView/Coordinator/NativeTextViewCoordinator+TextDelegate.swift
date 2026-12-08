@@ -374,7 +374,21 @@ extension NativeTextViewCoordinator {
         let extFenceStructureChanged = pendingExtFenceTouched
             || editWindowTouchesExtensionFence(in: fullText, around: safeEditedRange)
         pendingExtFenceTouched = false
-        if codeBlockStructureChanged || extFenceStructureChanged {
+        // A document extension's construct can span the whole document (an
+        // unclosed `<details>`), so an edit that moves or changes any of its
+        // markers restyles everything. Other edits shift them in step.
+        var documentStructureChanged = false
+        if !styledDocumentScans.markers.isEmpty || !parsed.documentScans.markers.isEmpty {
+            // An untracked edit (Return in a list, an auto-closed pair, an
+            // input method's commit) is found by comparing the two texts.
+            if singleTrackedEdit, lengthDelta != Int.min {
+                documentStructureChanged = !parsed.documentScans
+                    .matchesMarkers(of: styledDocumentScans, after: safeEditedRange, delta: lengthDelta)
+            } else {
+                documentStructureChanged = !parsed.documentScans.matchesMarkers(of: styledDocumentScans)
+            }
+        }
+        if codeBlockStructureChanged || extFenceStructureChanged || documentStructureChanged {
             effectiveParagraphCandidates = [NSRange(location: 0, length: fullText.length)]
         }
         // Restyle only latex/imageEmbed paragraphs the EDIT touches (mirrors the
@@ -605,6 +619,9 @@ extension NativeTextViewCoordinator {
 
         let shouldSkipSelectionRestyle = pendingEditedRange != nil
         let tokensChanged = activeTokenIndices != prevActive
+        let documentScansSelection = tv.isEditable ? selRange : nil
+        let documentConstructsChanged = parsed.documentScans.activeRanges(for: documentScansSelection)
+            != parsed.documentScans.activeRanges(for: styledDocumentScansSelection)
         // Caret crossings in/out of `- [ ]` syntax need a restyle too: task
         // checkboxes aren't tracked as tokens, so `tokensChanged` won't
         // notice them, but the styler suppresses the checkbox glyph while
@@ -665,7 +682,7 @@ extension NativeTextViewCoordinator {
         } else if isDragSelecting {
             needsRestyleAfterDrag = true
         } else if tokensChanged || taskSyntaxChanged || hrLineChanged || bulletSyntaxChanged
-                    || selectionSpanChanged || needsRestyleAfterDrag {
+                    || selectionSpanChanged || documentConstructsChanged || needsRestyleAfterDrag {
             needsRestyleAfterDrag = false
             // Candidates are built ONLY when a restyle actually runs — this
             // used to happen unconditionally on every selection change,

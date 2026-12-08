@@ -41,6 +41,7 @@ final class NativeTextView: NSTextView {
     // MARK: Configuration
     var configuration: MarkdownEditorConfiguration = .default {
         didSet {
+            updateDisplayReplacementDelegate()
             overscrollPercent = configuration.overscroll.percent
             maxOverscrollPoints = configuration.overscroll.maxPoints
             minOverscrollPoints = configuration.overscroll.minPoints
