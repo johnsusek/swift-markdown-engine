@@ -1,0 +1,69 @@
+//
+//  NativeTextViewCoordinator+HeadingAnchors.swift
+//  MarkdownEngine
+//
+//  In-document links: `[Install](#install)` scrolls to the heading whose
+//  GitHub anchor is `install`, when the host leaves the activation to the
+//  editor.
+//
+
+import AppKit
+
+extension NativeTextViewCoordinator {
+    private static let htmlTag = try! NSRegularExpression(pattern: "<[^>]*>")
+
+    /// Moves the caret to the end of the heading `fragment` names and scrolls it
+    /// into view. Returns false when no heading has that anchor.
+    func scrollToHeading(anchoredBy fragment: String, in textView: NSTextView) -> Bool {
+        let name = fragment.removingPercentEncoding ?? fragment
+        let source = textView.string
+        let parsed = parsedDocument(for: source)
+        guard let heading = heading(anchoredBy: name, in: parsed, text: source as NSString) else { return false }
+
+        DispatchQueue.main.async { [weak textView] in
+            guard let textView, textView.string == source else { return }
+            textView.setSelectedRange(NSRange(location: NSMaxRange(heading), length: 0))
+            textView.scrollRangeToVisible(heading)
+        }
+        return true
+    }
+
+    /// The heading whose GitHub anchor is `name`: its shown text in lowercase,
+    /// punctuation dropped, spaces as hyphens, and a repeated title numbered
+    /// from `-1`. Returns the heading's line without its line break.
+    func heading(anchoredBy name: String, in parsed: ParsedDocument, text: NSString) -> NSRange? {
+        // Syntax inside a heading (emphasis markers, a link's destination) is
+        // not part of the title GitHub slugs.
+        let syntax = NSMutableIndexSet()
+        for token in parsed.tokens where token.kind != .heading {
+            var ranges = token.markerRanges
+            if token.kind == .link || token.kind == .imageLink {
+                let labelEnd = NSMaxRange(token.contentRange)
+                ranges.append(NSRange(location: labelEnd, length: NSMaxRange(token.range) - labelEnd))
+            }
+            ranges.forEach(syntax.add(in:))
+        }
+
+        var seen: [String: Int] = [:]
+        for heading in parsed.tokens where heading.kind == .heading {
+            let title = heading.contentRange
+            let units = (title.location..<NSMaxRange(title)).filter { !syntax.contains($0) }.map(text.character(at:))
+            let shown = String(utf16CodeUnits: units, count: units.count)
+            let tagless = Self.htmlTag.stringByReplacingMatches(
+                in: shown, range: NSRange(location: 0, length: (shown as NSString).length), withTemplate: ""
+            )
+            let words = HTMLToMarkdownConverter.decodeHTMLEntities(tagless).trimmingCharacters(in: .whitespaces).lowercased()
+            let kept = words.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || " -_".unicodeScalars.contains($0) }
+            let slug = String(String.UnicodeScalarView(kept)).replacingOccurrences(of: " ", with: "-")
+            let repeats = seen[slug, default: 0]
+            seen[slug] = repeats + 1
+            if name.lowercased() == (repeats == 0 ? slug : "\(slug)-\(repeats)") {
+                let line = text.lineRange(for: heading.range)
+                var end = NSMaxRange(line)
+                while end > line.location, CharacterSet.newlines.contains(UnicodeScalar(text.character(at: end - 1)) ?? " ") { end -= 1 }
+                return NSRange(location: line.location, length: end - line.location)
+            }
+        }
+        return nil
+    }
+}

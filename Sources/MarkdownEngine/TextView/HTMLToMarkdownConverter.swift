@@ -609,7 +609,7 @@ enum HTMLToMarkdownConverter {
 
     /// Decodes named entities plus numeric (`&#NNN;`) and hex (`&#xHH;`/`&#XHH;`)
     /// character references. Malformed or unknown references are left verbatim.
-    private static func decodeHTMLEntities(_ s: String) -> String {
+    static func decodeHTMLEntities(_ s: String) -> String {
         guard s.contains("&") else { return s }
         let chars = Array(s)
         let n = chars.count
