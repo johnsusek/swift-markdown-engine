@@ -46,6 +46,8 @@ public struct MarkdownEditorConfiguration: Sendable {
     public var safeAreaInsets: SafeAreaInsets
     public var scrollers: ScrollersPolicy
     public var textInsets: TextInsets
+    /// Cell padding and spacing of rendered tables.
+    public var table: TableStyle
     /// Centered reading-column width; wide tables break out to full width. nil = full width (default).
     public var readingWidth: CGFloat?
     /// Whether table images reflow at every width change during live window resize.
@@ -117,6 +119,7 @@ public struct MarkdownEditorConfiguration: Sendable {
         safeAreaInsets: SafeAreaInsets = .default,
         scrollers: ScrollersPolicy = .default,
         textInsets: TextInsets = .default,
+        table: TableStyle = .default,
         readingWidth: CGFloat? = nil,
         rendersTablesDuringLiveResize: Bool = true,
         spellChecking: SpellCheckingPolicy = .default,
@@ -147,6 +150,7 @@ public struct MarkdownEditorConfiguration: Sendable {
         self.safeAreaInsets = safeAreaInsets
         self.scrollers = scrollers
         self.textInsets = textInsets
+        self.table = table
         self.readingWidth = readingWidth
         self.rendersTablesDuringLiveResize = rendersTablesDuringLiveResize
         self.spellChecking = spellChecking
@@ -470,13 +474,17 @@ public struct HeadingStyle: Sendable {
     public var fontMultipliers: [CGFloat]
     /// Top spacing in `em` units per heading level (1...6).
     public var topSpacingEm: [CGFloat]
+    /// Spacing after headings in points. Nil uses the body paragraph spacing.
+    public var bottomSpacing: CGFloat?
 
     public init(
         fontMultipliers: [CGFloat] = [2.0, 1.5, 1.17, 1.0, 0.83, 0.67],
-        topSpacingEm: [CGFloat] = [0.35, 0.30, 0.25, 0.20, 0.15, 0.10]
+        topSpacingEm: [CGFloat] = [0.35, 0.30, 0.25, 0.20, 0.15, 0.10],
+        bottomSpacing: CGFloat? = nil
     ) {
         self.fontMultipliers = fontMultipliers
         self.topSpacingEm = topSpacingEm
+        self.bottomSpacing = bottomSpacing
     }
 
     public func fontMultiplier(for level: Int) -> CGFloat {
@@ -656,12 +664,34 @@ public struct ParagraphStyle: Sendable {
     /// Extra height (points) added to the default paragraph line height.
     public var lineHeightExtraSpacing: CGFloat
 
-    public init(spacingFactor: CGFloat = 0.3, lineHeightExtraSpacing: CGFloat = 2) {
+    /// Height of a blank source line in points. Nil gives it the body paragraph style.
+    public var blankLineHeight: CGFloat?
+
+    public init(spacingFactor: CGFloat = 0.3, lineHeightExtraSpacing: CGFloat = 2, blankLineHeight: CGFloat? = nil) {
         self.spacingFactor = spacingFactor
         self.lineHeightExtraSpacing = lineHeightExtraSpacing
+        self.blankLineHeight = blankLineHeight
     }
 
     public static let `default` = ParagraphStyle()
+}
+
+// MARK: - Tables
+
+/// Layout of rendered tables.
+public struct TableStyle: Sendable {
+    /// Padding inside each cell, in points: `horizontal` on the left and
+    /// right, `vertical` above and below.
+    public var cellInsets: TextInsets
+    /// Spacing above a table in points. Nil uses half the default line height.
+    public var topSpacing: CGFloat?
+
+    public init(cellInsets: TextInsets = TextInsets(horizontal: 12, vertical: 6), topSpacing: CGFloat? = nil) {
+        self.cellInsets = cellInsets
+        self.topSpacing = topSpacing
+    }
+
+    public static let `default` = TableStyle()
 }
 
 // MARK: - Bottom overscroll
