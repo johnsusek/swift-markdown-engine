@@ -14,10 +14,11 @@ extension EmojiScan: DocumentScanStyling {
         guard !emojis.isEmpty else { return }
         let active = activeRanges(for: selection)
         // A detected URL can hold a colon pair (`https://a.b/:x:`); leave those
-        // as the link they are. A Markdown link's own label is not one of them.
+        // as the link they are. A Markdown link's own label is not one of them,
+        // nor is a link another document extension drew.
         let labels = Set(ctx.tokens.filter { $0.kind == .link }.map(\.contentRange))
         let detectedLinks = styled.compactMap { range, attributes -> NSRange? in
-            attributes[.link] != nil && !labels.contains(range) ? range : nil
+            attributes[.link] != nil && attributes[.linkDestination] == nil && !labels.contains(range) ? range : nil
         }
 
         for emoji in emojis where !active.contains(emoji.range) && !ctx.outsideScope(emoji.range) {

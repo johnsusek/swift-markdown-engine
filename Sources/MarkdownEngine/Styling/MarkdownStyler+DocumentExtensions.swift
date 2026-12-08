@@ -20,6 +20,9 @@ extension NSAttributedString.Key {
     /// that source. The text storage keeps the source; only the layout sees
     /// the replacement. A value shorter than its range repeats across it.
     static let displayReplacement = NSAttributedString.Key("MarkdownDisplayReplacement")
+    /// The destination of a link a document extension draws, as written. A
+    /// click hands it to the host as an inline link activation.
+    static let linkDestination = NSAttributedString.Key("MarkdownLinkDestination")
 }
 
 extension MarkdownStyler {

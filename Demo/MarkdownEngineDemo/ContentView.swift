@@ -281,7 +281,7 @@ struct ContentView: View {
         // them. A document extension scans the whole text instead, for
         // constructs a delimiter pair cannot hold, like `:tada:` shortcodes.
         config.extensions = seamsEnabled
-            ? [HighlightExtension(), StrikethroughExtension(), EmojiExtension(aliases: demoEmoji)]
+            ? [HighlightExtension(), StrikethroughExtension(), FootnoteExtension(), EmojiExtension(aliases: demoEmoji)]
             : []
 
         // Seam 2 — NAMED constructs with typed arguments, for what a pair of
@@ -423,7 +423,9 @@ ordinary characters — the core grammar has never heard of them.
 
 A document extension finds its own constructs across the whole text: \
 `EmojiExtension` shows :tada: and :rocket: as emoji, from an alias table the \
-app supplies.
+app supplies, and `FootnoteExtension` numbers footnotes[^seam] and links them.
+
+[^seam]: A click on the number jumps back to the reference.
 """
 
 /// The alias table `EmojiExtension` shows; an app would load GitHub's gemoji table.

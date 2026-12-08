@@ -3,8 +3,8 @@
 //  MarkdownEngine
 //
 //  In-document links: `[Install](#install)` scrolls to the heading whose
-//  GitHub anchor is `install`, when the host leaves the activation to the
-//  editor.
+//  GitHub anchor is `install`, or to an anchor a document extension holds
+//  (a footnote's `#fn-1`), when the host leaves the activation to the editor.
 //
 
 import AppKit
@@ -12,18 +12,20 @@ import AppKit
 extension NativeTextViewCoordinator {
     private static let htmlTag = try! NSRegularExpression(pattern: "<[^>]*>")
 
-    /// Moves the caret to the end of the heading `fragment` names and scrolls it
-    /// into view. Returns false when no heading has that anchor.
-    func scrollToHeading(anchoredBy fragment: String, in textView: NSTextView) -> Bool {
+    /// Moves the caret to the end of what `fragment` names and scrolls it into
+    /// view: a document extension's anchor first, then a heading. Returns false
+    /// when nothing has that anchor.
+    func scrollToAnchor(named fragment: String, in textView: NSTextView) -> Bool {
         let name = fragment.removingPercentEncoding ?? fragment
         let source = textView.string
         let parsed = parsedDocument(for: source)
-        guard let heading = heading(anchoredBy: name, in: parsed, text: source as NSString) else { return false }
+        guard let target = parsed.documentScans.anchor(named: name)
+            ?? heading(anchoredBy: name, in: parsed, text: source as NSString) else { return false }
 
         DispatchQueue.main.async { [weak textView] in
             guard let textView, textView.string == source else { return }
-            textView.setSelectedRange(NSRange(location: NSMaxRange(heading), length: 0))
-            textView.scrollRangeToVisible(heading)
+            textView.setSelectedRange(NSRange(location: NSMaxRange(target), length: 0))
+            textView.scrollRangeToVisible(target)
         }
         return true
     }

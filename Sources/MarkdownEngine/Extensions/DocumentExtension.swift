@@ -44,11 +44,17 @@ protocol DocumentScan {
     var claimed: [NSRange] { get }
     /// Constructs that show their source while `selection` is inside them.
     func activeRanges(for selection: NSRange?) -> Set<NSRange>
+    /// Where an in-document link to `#name` goes, if this scan holds it.
+    func anchor(named name: String) -> NSRange?
+    /// The whole source of the link this scan draws at `location`.
+    func link(at location: Int) -> NSRange?
 }
 
 extension DocumentScan {
     var selfContainedMarkers: [NSRange] { [] }
     var claimed: [NSRange] { [] }
+    func anchor(named name: String) -> NSRange? { nil }
+    func link(at location: Int) -> NSRange? { nil }
 }
 
 extension MarkdownEditorConfiguration {
@@ -90,6 +96,14 @@ struct DocumentScans {
 
     func activeRanges(for selection: NSRange?) -> Set<NSRange> {
         scans.reduce(into: []) { $0.formUnion($1.activeRanges(for: selection)) }
+    }
+
+    func anchor(named name: String) -> NSRange? {
+        scans.lazy.compactMap { $0.anchor(named: name) }.first
+    }
+
+    func link(at location: Int) -> NSRange? {
+        scans.lazy.compactMap { $0.link(at: location) }.first
     }
 
     /// Whether `edit` left every marker in place, shifted by `delta` past the
