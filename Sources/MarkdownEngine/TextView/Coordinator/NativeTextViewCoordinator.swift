@@ -191,6 +191,9 @@ public final class NativeTextViewCoordinator: NSObject, NSTextViewDelegate {
     var deferredNodeSwitchTimer: Timer?
     var lastAppliedInlineReplacementID: UUID?
     var activeTokenIndices: Set<Int> = []
+    /// The widest a standalone image could draw at the last width change.
+    /// Images drawn narrower than this and the new width need no refit.
+    var imageFitMaxWidth: CGFloat?
     var previousActiveTokenIndices: Set<Int> = []
     var wikiLinkMetadata: [WikiLinkService.RangeKey: WikiLinkService.LinkMetadata] = [:]
     var previousBacktickCount: Int = 0

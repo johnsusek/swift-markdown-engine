@@ -83,7 +83,7 @@ extension NativeTextView {
 
         let maxWidth = configuration.imageEmbed.maxWidth(in: textContainer)
         let natural = (textStorage?.attribute(.latexImage, at: target.embedStart, effectiveRange: nil) as? NSImage)?.size.width ?? maxWidth
-        let minimum = configuration.imageEmbed.minimumWidth
+        let minimum = min(configuration.imageEmbed.minimumWidth, maxWidth)
         let step = max(1, target.style.step)
         let startX = convert(event.locationInWindow, from: nil).x
         var written: Int?? = .none

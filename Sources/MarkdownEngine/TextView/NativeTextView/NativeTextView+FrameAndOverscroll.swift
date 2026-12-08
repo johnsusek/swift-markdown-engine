@@ -286,7 +286,7 @@ extension NativeTextView {
             } else {
                 // Outside live resize, collapse same-turn programmatic writes
                 // into one transaction that reads the latest width.
-                scheduleTableWidthChangeUpdate()
+                scheduleWidthChangeUpdate()
             }
         } else {
             recalcOverscroll(
@@ -297,11 +297,11 @@ extension NativeTextView {
         }
     }
 
-    /// Schedules against both modes AppKit uses while resizing so table
-    /// rendering runs at the next run-loop opportunity without a fixed delay.
-    /// Width writes in the same turn collapse into one restyle that reads the
-    /// latest container width.
-    private func scheduleTableWidthChangeUpdate() {
+    /// Schedules against both modes AppKit uses while resizing so image and
+    /// table rendering runs at the next run-loop opportunity without a fixed
+    /// delay. Width and inset writes in the same turn collapse into one restyle
+    /// that reads the latest container width.
+    func scheduleWidthChangeUpdate() {
         guard !pendingTableWidthChangeUpdate else { return }
         pendingTableWidthChangeUpdate = true
         RunLoop.main.perform(inModes: [.default, .eventTracking]) {
@@ -330,7 +330,7 @@ extension NativeTextView {
         var wideTableAnchorRanges: [NSRange]?
         if configuration.readingWidth == nil {
             wideTableAnchorRanges = (delegate as? NativeTextViewCoordinator)?
-                .restyleTablesForWidthChange(in: self)
+                .restyleWidthDependentBlocks(in: self)
             if let scrollView = enclosingScrollView {
                 pendingFullLayoutMeasure = true
                 recalcOverscroll(

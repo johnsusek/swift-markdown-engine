@@ -50,6 +50,11 @@ extension MarkdownStyler {
         /// so the NSImage passes can skip tokens wholly outside these bounds
         /// instead of walking every token in the document per keystroke.
         var scopeBounds: (lo: Int, hi: Int)? = nil
+        /// The scope's own paragraphs, in order and merged. A scope can be
+        /// paragraphs far apart (a width change restyles every standalone
+        /// image), and the union bounds alone would have each pass style
+        /// everything between them only to see it clipped away.
+        var scopeRanges: [NSRange] = []
         /// Pre-classified per-kind token arrays; nil for direct callers (tests),
         /// which fall back to classifying `tokens` on demand.
         var classified: ClassifiedStyleTokens? = nil
@@ -80,7 +85,17 @@ extension MarkdownStyler {
         /// attributes would be clipped away at application time.
         func outsideScope(_ range: NSRange) -> Bool {
             guard let scopeBounds else { return false }
-            return NSMaxRange(range) <= scopeBounds.lo || range.location >= scopeBounds.hi
+            if NSMaxRange(range) <= scopeBounds.lo || range.location >= scopeBounds.hi { return true }
+            guard scopeRanges.count > 1 else { return false }
+            // The first scoped paragraph that ends after `range` starts is
+            // the only one that can hold any of it.
+            var lower = 0
+            var upper = scopeRanges.count
+            while lower < upper {
+                let middle = (lower + upper) / 2
+                if NSMaxRange(scopeRanges[middle]) <= range.location { lower = middle + 1 } else { upper = middle }
+            }
+            return lower == scopeRanges.count || scopeRanges[lower].location >= NSMaxRange(range)
         }
 
         /// True when iteration (over location-sorted tokens) is past the scope.
@@ -290,15 +305,17 @@ enum MarkdownStyler {
             in: text,
             registry: configuration.extensionRegistry
         )
-        let scopeBounds: (lo: Int, hi: Int)? = scopedRanges.flatMap { ranges in
-            let valid = ranges.filter {
-                $0.location != NSNotFound && $0.length > 0
+        var scopeRanges: [NSRange] = []
+        for range in (scopedRanges ?? []).sorted(by: { $0.location < $1.location })
+        where range.location != NSNotFound && range.length > 0 {
+            if let last = scopeRanges.last, NSMaxRange(last) >= range.location {
+                scopeRanges[scopeRanges.count - 1] = NSUnionRange(last, range)
+            } else {
+                scopeRanges.append(range)
             }
-            guard let lo = valid.map(\.location).min(),
-                  let hi = valid.map({ NSMaxRange($0) }).max() else {
-                return nil
-            }
-            return (lo, hi)
+        }
+        let scopeBounds: (lo: Int, hi: Int)? = scopeRanges.first.flatMap { first in
+            scopeRanges.last.map { (first.location, NSMaxRange($0)) }
         }
         let codeTokens = classified?.code ?? tokens.filter {
             $0.kind == .codeBlock || $0.kind == .inlineCode
@@ -325,6 +342,7 @@ enum MarkdownStyler {
             configuration: configuration,
             wikiLinkIDProvider: wikiLinkIDProvider,
             scopeBounds: scopeBounds,
+            scopeRanges: scopeRanges,
             classified: classified
         )
     }
