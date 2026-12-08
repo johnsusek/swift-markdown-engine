@@ -20,7 +20,7 @@ extension MarkdownStyler {
     /// at which point we fall back to dimming the markdown source).
     static func styleImageLinks(_ ctx: StylingContext) -> [StyledRange] {
         var attrs: [StyledRange] = []
-        for (idx, token) in ctx.scoped(ctx.imageLinkIndexed) {
+        for (idx, token) in ctx.scoped(ctx.imageLinkIndexed) where !ctx.outsideScope(token.range) {
             if MarkdownDetection.isInsideCodeBlock(range: token.range, codeTokens: ctx.codeTokens) { continue }
 
             // The URL lives between markerRanges[2] ('(') and markerRanges[3] (')').
@@ -47,13 +47,7 @@ extension MarkdownStyler {
             }
 
             let imageEmbedConfig = ctx.configuration.imageEmbed
-            let maxWidth: CGFloat = {
-                if let tc = ctx.layoutBridge?.firstTextContainer {
-                    let w = tc.containerSize.width - tc.lineFragmentPadding * 2
-                    if w > 0 && w < imageEmbedConfig.unreasonableMaxWidth { return w }
-                }
-                return imageEmbedConfig.fallbackMaxWidth
-            }()
+            let maxWidth = imageEmbedConfig.maxWidth(in: ctx.layoutBridge?.firstTextContainer, reservesResizeHandle: false)
 
             let minWidth = imageEmbedConfig.minimumWidth
             let imageSize = image.size
@@ -114,7 +108,7 @@ extension MarkdownStyler {
 
     static func styleImageEmbeds(_ ctx: StylingContext) -> [StyledRange] {
         var attrs: [StyledRange] = []
-        for (idx, token) in ctx.scoped(ctx.imageEmbedIndexed) {
+        for (idx, token) in ctx.scoped(ctx.imageEmbedIndexed) where !ctx.outsideScope(token.range) {
             if MarkdownDetection.isInsideCodeBlock(range: token.range, codeTokens: ctx.codeTokens) { continue }
 
             let isActive = ctx.activeTokenIndices.contains(idx)

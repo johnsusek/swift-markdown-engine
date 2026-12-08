@@ -533,13 +533,22 @@ public struct ImageEmbedStyle: Sendable {
 
     /// The widest an embed draws: the column, less the grip's overhang. The text
     /// view clips at the column, so a full-width image cut its grip in half.
-    func maxWidth(in container: NSTextContainer?) -> CGFloat {
+    func maxWidth(in container: NSTextContainer?, reservesResizeHandle: Bool = true) -> CGFloat {
         var width = fallbackMaxWidth
+
         if let container {
-            let column = container.size.width - container.lineFragmentPadding * 2
+            var column = container.size.width
+            // A resize can reach the view before its width-tracking container.
+            if container.widthTracksTextView, let textView = container.textView {
+                column = textView.bounds.width - textView.textContainerInset.width * 2
+            }
+            column -= container.lineFragmentPadding * 2
+
             if column > 0 && column < unreasonableMaxWidth { width = column }
         }
-        return width - (resizeHandle?.reach ?? 0)
+
+        let overhang = reservesResizeHandle ? (resizeHandle?.reach ?? 0) : 0
+        return max(0, width - overhang)
     }
 }
 

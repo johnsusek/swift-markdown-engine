@@ -601,9 +601,11 @@ public struct NativeTextViewWrapper: NSViewRepresentable {
             width: configuration.textInsets.horizontal,
             height: configuration.textInsets.vertical
         )
-        if abs(textView.textContainerInset.width - desiredTextInset.width) > 0.5
-            || abs(textView.textContainerInset.height - desiredTextInset.height) > 0.5 {
+        let horizontalInsetChanged = abs(textView.textContainerInset.width - desiredTextInset.width) > 0.5
+        if horizontalInsetChanged || abs(textView.textContainerInset.height - desiredTextInset.height) > 0.5 {
             textView.textContainerInset = desiredTextInset
+
+            if horizontalInsetChanged { textView.scheduleWidthChangeUpdate() }
         }
         // Refresh services/theme when the embedder hands us a new configuration
         // (e.g. when the available wiki-link targets change). Cheap pointer-/
