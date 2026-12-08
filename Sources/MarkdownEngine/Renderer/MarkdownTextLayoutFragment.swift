@@ -885,8 +885,9 @@ final class MarkdownTextLayoutFragment: NSTextLayoutFragment {
         let nsContext = NSGraphicsContext(cgContext: context, flipped: true)
         NSGraphicsContext.current = nsContext
 
-        let theme = (textLayoutManager?.textContainer?.textView as? NativeTextView)?
-            .configuration.theme ?? .default
+        let configuration = (textLayoutManager?.textContainer?.textView as? NativeTextView)?
+            .configuration ?? .default
+        let theme = configuration.theme
         let storageString = ts.string as NSString
 
         ts.enumerateAttribute(.bulletMarker, in: range, options: []) { [weak self] value, attrRange, _ in
@@ -906,16 +907,31 @@ final class MarkdownTextLayoutFragment: NSTextLayoutFragment {
             let isSelected = selectionRanges.contains(where: { NSIntersectionRange($0, attrRange).length > 0 })
             let raw = storageString.substring(with: attrRange)
             let glyph = (isSelected ? raw : "•") as NSString
-            let glyphAttrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: theme.bodyText]
+            let scale = isSelected ? 1 : configuration.lists.bulletScale
+            let glyphFont = scale == 1 ? font : font.withSize(font.pointSize * scale)
+            let glyphAttrs: [NSAttributedString.Key: Any] = [.font: glyphFont, .foregroundColor: theme.bodyText]
 
             let markerWidth = (raw as NSString).size(withAttributes: [.font: font]).width
             let glyphWidth = glyph.size(withAttributes: glyphAttrs).width
             let xOffset = max(0, (markerWidth - glyphWidth) / 2)
+            // A scaled bullet's ink middle rises with its size, so the baseline
+            // drops by that much to keep it where the unscaled bullet sits.
+            let drop = (scale - 1) * Self.bulletMiddle(in: font)
             // Flipped context: text origin is its top edge, baseline sits one
             // ascent below — so top = baseline − ascent aligns the glyph.
-            let topY = pos.baselineY - font.ascender
+            let topY = pos.baselineY + drop - glyphFont.ascender
             glyph.draw(at: CGPoint(x: pos.x + xOffset, y: topY), withAttributes: glyphAttrs)
         }
+    }
+
+    /// Height of the `•` glyph's ink middle above the baseline in `font`.
+    private static func bulletMiddle(in font: NSFont) -> CGFloat {
+        var character: UniChar = 0x2022
+        var glyph: CGGlyph = 0
+        guard CTFontGetGlyphsForCharacters(font, &character, &glyph, 1) else { return font.xHeight / 2 }
+        var bounds = CGRect.zero
+        CTFontGetBoundingRectsForGlyphs(font, .horizontal, &glyph, &bounds, 1)
+        return bounds.midY
     }
 
     // MARK: - Ordered List Markers
