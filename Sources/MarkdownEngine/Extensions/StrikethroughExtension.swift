@@ -4,15 +4,17 @@
 //
 //  Created by Luca Chen on 15.07.26.
 //
-//  `~~text~~` strikethrough (GFM flavor) as an inline span extension. Not
-//  registered by default — the core engine parses pure markdown; embedders
-//  opt in via:
+//  `~text~` and `~~text~~` strikethrough (GFM flavor) as an inline span
+//  extension. Not registered by default — the core engine parses pure
+//  markdown; embedders opt in via:
 //
 //      configuration.extensions = [StrikethroughExtension()]
 //
-//  Matches the formerly built-in semantics exactly, including the stricter
-//  GFM-ish run handling: `~~a~~~` stays literal (the closer must not extend
-//  into a longer `~` run), unlike highlight's tolerant `==abc===`.
+//  The double form matches the formerly built-in semantics exactly, with the
+//  stricter GFM-ish run handling: `~~a~~~` stays literal (the closer must not extend
+//  into a longer `~` run), unlike highlight's tolerant `==abc===`. A single
+//  `~` also has to flank its text, so `~/a and ~/b` and `a ~ b ~ c` stay
+//  literal.
 //
 
 import AppKit
@@ -30,6 +32,10 @@ public struct StrikethroughExtension: MarkdownExtension {
 
     public var inline: InlineSyntax? {
         InlineSyntax(open: "~~", close: "~~", rejectsCloserRun: true)
+    }
+
+    public var additionalInlineSyntax: [InlineSyntax] {
+        [InlineSyntax(open: "~", close: "~", rejectsCloserRun: true, requiresFlanking: true)]
     }
 
     public func contentAttributes(theme: MarkdownEditorTheme) -> [NSAttributedString.Key: Any] {

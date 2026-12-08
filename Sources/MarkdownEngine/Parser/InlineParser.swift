@@ -401,6 +401,7 @@ enum InlineParser {
         if entry.syntax.rejectsOpenerRun, i > 0, ns.character(at: i - 1) == open[0] { return nil }
 
         let contentStart = i + open.count
+        if entry.syntax.requiresFlanking, !flanking(ns, len, from: i, to: contentStart).left { return nil }
         let closeFirst = close[0]
         var k = contentStart
         while k < len {
@@ -411,6 +412,9 @@ enum InlineParser {
                 if entry.syntax.requiresNonEmptyContent, k == contentStart { return nil }
                 if entry.syntax.rejectsCloserRun,
                    let after = peek(ns, k + close.count, len), after == close[close.count - 1] { return nil }
+                // A closer that cannot close ends the candidate, so a later
+                // opener pairs with the next real closer, as in CommonMark.
+                if entry.syntax.requiresFlanking, !flanking(ns, len, from: k, to: k + close.count).right { return nil }
                 return .ext(
                     id: entry.id,
                     range: NSRange(location: i, length: (k + close.count) - i),
@@ -851,6 +855,15 @@ enum InlineParser {
 
     private static func rangeContains(_ outer: NSRange, _ inner: NSRange) -> Bool {
         inner.location >= outer.location && NSMaxRange(inner) <= NSMaxRange(outer)
+    }
+
+    /// CommonMark's flanking test for the delimiter run `[start, end)`.
+    private static func flanking(_ ns: NSString, _ len: Int, from start: Int, to end: Int) -> (left: Bool, right: Bool) {
+        let beforeWs = isWhitespaceOrBoundary(start - 1, ns, len)
+        let beforePunct = isAsciiPunctuation(start - 1, ns, len)
+        let afterWs = isWhitespaceOrBoundary(end, ns, len)
+        let afterPunct = isAsciiPunctuation(end, ns, len)
+        return (!afterWs && (!afterPunct || beforeWs || beforePunct), !beforeWs && (!beforePunct || afterWs || afterPunct))
     }
 
     private static func isWhitespaceOrBoundary(_ idx: Int, _ ns: NSString, _ len: Int) -> Bool {
