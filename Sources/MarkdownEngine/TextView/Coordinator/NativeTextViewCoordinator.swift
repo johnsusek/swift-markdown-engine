@@ -254,6 +254,10 @@ public final class NativeTextViewCoordinator: NSObject, NSTextViewDelegate {
     /// when the selection SPAN changed, not just its location (shift-extends
     /// keep the anchor put while newly covering lines).
     var previousSelectedRange: NSRange? = nil
+    /// The document scans and selection the storage was last styled with, so a
+    /// selection change restyles only the constructs it opens or closes.
+    var styledDocumentScans = DocumentScans()
+    var styledDocumentScansSelection: NSRange?
     /// Drag-select suppressed a restyle; replayed on the next non-drag selection change.
     var needsRestyleAfterDrag = false
     /// Caret color resolved at the last selection change (an extension span can
@@ -337,6 +341,8 @@ public final class NativeTextViewCoordinator: NSObject, NSTextViewDelegate {
         /// so DocumentAST.parse consumes it instead of re-deriving blocks
         /// (full buffer re-extraction + memcmp per keystroke).
         let blocks: [Block]
+        /// Registered document extensions' constructs, scanned with this parse.
+        let documentScans: DocumentScans
         let codeTokens: [MarkdownToken]
         let latexTokens: [MarkdownToken]
         let blockLatexTokens: [MarkdownToken]

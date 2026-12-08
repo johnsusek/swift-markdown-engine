@@ -31,6 +31,17 @@ extension NativeTextViewCoordinator {
         let displayNSString = displayText as NSString
         guard displayLocation >= 0, displayLocation < displayNSString.length else { return nil }
 
+        // A link a document extension drew carries its destination as written.
+        // The scan gives the link's whole source: the attribute run under the
+        // click ends wherever another attribute changes, which can be mid-link.
+        var run = NSRange()
+        if let destination = textView.textStorage?.attribute(.linkDestination, at: displayLocation, effectiveRange: &run) as? String,
+           let sourceRange = sourceRange(
+               forDisplayRange: parsedDocument(for: displayText).documentScans.link(at: displayLocation) ?? run
+           ) {
+            return makeLinkActivation(kind: .inlineLink, destination: destination, sourceRange: sourceRange, textView: textView)
+        }
+
         let parsed = parsedDocument(for: displayText)
         if let token = parsed.tokens
             .filter({
@@ -374,7 +385,21 @@ extension NativeTextViewCoordinator {
         let extFenceStructureChanged = pendingExtFenceTouched
             || editWindowTouchesExtensionFence(in: fullText, around: safeEditedRange)
         pendingExtFenceTouched = false
-        if codeBlockStructureChanged || extFenceStructureChanged {
+        // A document extension's construct can span the whole document (an
+        // unclosed `<details>`), so an edit that moves or changes any of its
+        // markers restyles everything. Other edits shift them in step.
+        var documentStructureChanged = false
+        if !styledDocumentScans.markers.isEmpty || !parsed.documentScans.markers.isEmpty {
+            // An untracked edit (Return in a list, an auto-closed pair, an
+            // input method's commit) is found by comparing the two texts.
+            if singleTrackedEdit, lengthDelta != Int.min {
+                documentStructureChanged = !parsed.documentScans
+                    .matchesMarkers(of: styledDocumentScans, after: safeEditedRange, delta: lengthDelta)
+            } else {
+                documentStructureChanged = !parsed.documentScans.matchesMarkers(of: styledDocumentScans)
+            }
+        }
+        if codeBlockStructureChanged || extFenceStructureChanged || documentStructureChanged {
             effectiveParagraphCandidates = [NSRange(location: 0, length: fullText.length)]
         }
         // Restyle only latex/imageEmbed paragraphs the EDIT touches (mirrors the
@@ -508,9 +533,14 @@ extension NativeTextViewCoordinator {
         let docText = tv.string
         let nsText = docText as NSString
         // Mouse-/Wake-Fokus auf Link: kein Preview, erst Navigation. Gilt für alle Nicht-Key-Events.
+        // A document extension's link (a footnote number) still opens for a
+        // selection made some other way, so its source can be edited.
         if currentEventType != .keyDown,
            selRange.location < nsText.length,
-           tv.textStorage?.attribute(.link, at: selRange.location, effectiveRange: nil) != nil {
+           let storage = tv.textStorage,
+           storage.attribute(.link, at: selRange.location, effectiveRange: nil) != nil,
+           storage.attribute(.linkDestination, at: selRange.location, effectiveRange: nil) == nil
+            || (selRange.length == 0 && [.leftMouseDown, .leftMouseUp].contains(currentEventType)) {
             isImageEmbedActive = false
             isWikiLinkActive = false
             onInlineSelectionChange?(nil)
@@ -605,6 +635,9 @@ extension NativeTextViewCoordinator {
 
         let shouldSkipSelectionRestyle = pendingEditedRange != nil
         let tokensChanged = activeTokenIndices != prevActive
+        let documentScansSelection = tv.isEditable ? selRange : nil
+        let documentConstructsChanged = parsed.documentScans.activeRanges(for: documentScansSelection)
+            != parsed.documentScans.activeRanges(for: styledDocumentScansSelection)
         // Caret crossings in/out of `- [ ]` syntax need a restyle too: task
         // checkboxes aren't tracked as tokens, so `tokensChanged` won't
         // notice them, but the styler suppresses the checkbox glyph while
@@ -665,7 +698,7 @@ extension NativeTextViewCoordinator {
         } else if isDragSelecting {
             needsRestyleAfterDrag = true
         } else if tokensChanged || taskSyntaxChanged || hrLineChanged || bulletSyntaxChanged
-                    || selectionSpanChanged || needsRestyleAfterDrag {
+                    || selectionSpanChanged || documentConstructsChanged || needsRestyleAfterDrag {
             needsRestyleAfterDrag = false
             // Candidates are built ONLY when a restyle actually runs — this
             // used to happen unconditionally on every selection change,
@@ -1097,9 +1130,12 @@ extension NativeTextViewCoordinator {
         if textView.isEditable, let storage = textView.textStorage {
             var linkRange = NSRange(location: NSNotFound, length: 0)
             let editZoneMinNameLength = 3   // 1–2 char names stay fully clickable for navigation
+            // A document extension's link shows text of its own over its
+            // source (a footnote's one digit), so all of it navigates.
             if storage.attribute(.link, at: charIndex, longestEffectiveRange: &linkRange,
                                  in: NSRange(location: 0, length: storage.length)) != nil,
-               linkRange.length >= editZoneMinNameLength {
+               linkRange.length >= editZoneMinNameLength,
+               storage.attribute(.linkDestination, at: charIndex, effectiveRange: nil) == nil {
                 // Caret lands on the token's outer markers ('[['/'[' or ']]'/')'), which carry no
                 // .link, so the mouse-on-link guard in textViewDidChangeSelection doesn't suppress
                 // the reveal. Web links (.link) get the same edit zone as wiki links (.wikiLink); the
@@ -1127,11 +1163,11 @@ extension NativeTextViewCoordinator {
             isWikiLinkActive = false
             return true
         }
-        // A `#fragment` the host left alone jumps to its heading. One that
-        // names no heading goes nowhere: it never leaves the document, and
+        // A `#fragment` the host left alone jumps to its anchor. One that
+        // names nothing goes nowhere: it never leaves the document, and
         // AppKit would open the URL it is styled with (`https://#usage`).
         if let activation, activation.kind == .inlineLink, activation.destination.hasPrefix("#") {
-            _ = scrollToHeading(anchoredBy: String(activation.destination.dropFirst()), in: textView)
+            _ = scrollToAnchor(named: String(activation.destination.dropFirst()), in: textView)
             (textView as? NativeTextView)?.linkClickDidNavigate = true
             return true
         }

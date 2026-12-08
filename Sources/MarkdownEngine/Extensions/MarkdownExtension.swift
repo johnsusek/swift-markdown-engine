@@ -140,6 +140,11 @@ struct ExtensionRegistry {
                 if let b = ext.block {
                     parts += ["b", framed(b.fence)]
                 }
+                // A document extension's settings change what it draws, so
+                // an editor has to see a new alias table as a new registry.
+                if let settings = (ext as? any DocumentExtension)?.settingsFingerprint, !settings.isEmpty {
+                    parts += ["d", framed(settings)]
+                }
                 return parts.joined(separator: ",")
             }
             .joined(separator: "|")

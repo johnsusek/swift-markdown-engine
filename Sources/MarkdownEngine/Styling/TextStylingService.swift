@@ -64,6 +64,7 @@ struct TextStylingService {
         precomputedTokens: [MarkdownToken]? = nil,
         classified: MarkdownStyler.ClassifiedStyleTokens? = nil,
         precomputedBlocks: [Block]? = nil,
+        documentScans: DocumentScans? = nil,
         sourceText: String? = nil,
         content: RestyleContent = .all,
         configuration: MarkdownEditorConfiguration = .default
@@ -98,6 +99,7 @@ struct TextStylingService {
                 precomputedTokens: precomputedTokens,
                 classified: classified,
                 precomputedBlocks: precomputedBlocks,
+                documentScans: documentScans,
                 scopedRanges: paragraphs,
                 configuration: configuration
             )
@@ -115,14 +117,14 @@ struct TextStylingService {
                 configuration: configuration
             )
         }
-        let wideTableAnchorRanges: [NSRange]
-        switch content {
-        case .all:
-            wideTableAnchorRanges = []
-        case .tables:
-            wideTableAnchorRanges = styledRanges.compactMap { range, attrs in
-                attrs[.scrollableBlockSourceID] is Int ? range : nil
-            }
+        // A full restyle can meet wide tables too (a document extension's),
+        // and its styler may reach past the paragraphs it was given, so only
+        // the anchors that land in them count.
+        let wideTableAnchorRanges = styledRanges.compactMap { range, attrs -> NSRange? in
+            guard attrs[.scrollableBlockSourceID] is Int,
+                  paragraphs.contains(where: { NSIntersectionRange($0, range).length > 0 }) else { return nil }
+
+            return range
         }
         let styleMs = Double(DispatchTime.now().uptimeNanoseconds - styleT0) / 1_000_000
 

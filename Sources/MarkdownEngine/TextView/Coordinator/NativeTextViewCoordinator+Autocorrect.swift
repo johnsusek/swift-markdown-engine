@@ -93,6 +93,7 @@ extension NativeTextViewCoordinator {
 
     func isInsideSpellcheckSuppressedToken(range: NSRange, in text: String) -> Bool {
         let parsed = parsedDocument(for: text)
+        if parsed.documentScans.suppressesSpelling(in: range) { return true }
         return parsed.tokens.contains { token in
             guard token.kind == .wikiLink || token.kind == .link || token.kind == .imageEmbed || token.kind == .table else {
                 return false

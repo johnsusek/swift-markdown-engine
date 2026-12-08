@@ -97,6 +97,8 @@ extension NativeTextViewCoordinator {
         if rawMode {
             // Base attributes only — the source stays verbatim and unstyled.
             activeTokenIndices = []
+            styledDocumentScans = DocumentScans()
+            styledDocumentScansSelection = nil
             // Raw mode draws no code-block overlays; drop the styled document's
             // tokens so a later no-`parsed` refresh doesn't substring this text
             // with them.
@@ -118,6 +120,8 @@ extension NativeTextViewCoordinator {
             // Hide caret from styling when read-only, else clicks reveal raw token syntax.
             let styledSelection = restoredSelection ?? textView.selectedRange()
             let caretLocation = textView.isEditable ? styledSelection.location : -1
+            styledDocumentScans = parsed.documentScans
+            styledDocumentScansSelection = textView.isEditable ? styledSelection : nil
             activeTokenIndices = activeTokenIndices(
                 parsed: parsed,
                 selection: styledSelection,
@@ -145,6 +149,7 @@ extension NativeTextViewCoordinator {
                 // Same parse the tokens came from; without it the styler ran the
                 // block parser a SECOND time over the whole document per open.
                 precomputedBlocks: parsed.blocks,
+                documentScans: parsed.documentScans,
                 configuration: configuration
             )
             // scoped=nil is the point: the rebuild passes no scopedRanges, so
@@ -236,10 +241,28 @@ extension NativeTextViewCoordinator {
             configuration: configuration
         )
 
+        // A document extension's construct that the selection opened or closed
+        // since the last styling restyles along with the candidates.
+        var candidates = paragraphCandidates
+        let selection = textView.isEditable ? textView.selectedRange() : nil
+        var documentScans: DocumentScans?
+        if !configuration.documentExtensions.isEmpty {
+            let text = sourceText ?? textView.string
+            let scans = parsedDocument(for: text).documentScans
+            if case .all = content {
+                let changed = scans.activeRanges(for: selection)
+                    .symmetricDifference(scans.activeRanges(for: styledDocumentScansSelection))
+                candidates += changed.map { (text as NSString).paragraphRange(for: $0) }
+                styledDocumentScans = scans
+                styledDocumentScansSelection = selection
+            }
+            documentScans = scans
+        }
+
         let wideTableAnchorRanges = TextStylingService.restyle(
             textView: textView,
             layoutBridge: layoutBridge,
-            paragraphCandidates: paragraphCandidates,
+            paragraphCandidates: candidates,
             baseFont: baseFont,
             paragraphStyle: paragraphStyle,
             caretLocation: textView.isEditable ? textView.selectedRange().location : -1,
@@ -254,6 +277,7 @@ extension NativeTextViewCoordinator {
             precomputedTokens: tokens,
             classified: classified,
             precomputedBlocks: blocks,
+            documentScans: documentScans,
             sourceText: sourceText,
             content: content,
             configuration: configuration
@@ -338,6 +362,9 @@ extension NativeTextViewCoordinator {
         let parsed = ParsedDocument(
             tokens: tokens,
             blocks: parseState.currentBlocks,
+            documentScans: configuration.documentExtensions.isEmpty
+                ? DocumentScans()
+                : DocumentScans(nsText, tokens: tokens, extensions: configuration.documentExtensions),
             codeTokens: codeTokens,
             latexTokens: latexTokens,
             blockLatexTokens: blockLatexTokens,
@@ -444,9 +471,10 @@ extension NativeTextViewCoordinator {
                         classified: parsed.classified, blocks: parsed.blocks)
     }
 
-    /// Width changes alter only tables and standalone images. Reuse the
-    /// current parse and its indexed table and image paragraphs, then restyle
-    /// just those so a resize does not traverse the generic AST.
+    /// Width changes alter only tables, standalone images and the blocks
+    /// document extensions name. Reuse the current parse and its indexed
+    /// paragraphs, then restyle just those so a resize does not traverse the
+    /// generic AST.
     func restyleWidthDependentBlocks(in textView: NSTextView) -> [NSRange] {
         guard !configuration.rawSourceMode else { return [] }
 
@@ -463,6 +491,9 @@ extension NativeTextViewCoordinator {
             parsed = parsedDocument(for: documentText)
         }
         let nsText = documentText as NSString
+        // Inside a closed `<details>` nothing shows, so nothing refits.
+        let collapsed = parsed.documentScans.collapsedRanges(for: textView.isEditable ? textView.selectedRange() : nil)
+        let shown = { (paragraph: NSRange) in !collapsed.contains { NSIntersectionRange(paragraph, $0).length > 0 } }
         // An image drawn narrower than both the previous and the new limit is
         // at its natural width and stays there. The resize-handle reserve makes
         // the limit the smaller of the two image kinds', so a clamped image is
@@ -484,8 +515,13 @@ extension NativeTextViewCoordinator {
 
             return paragraph
         }
-        let tableParagraphs = parsed.tableParagraphRanges
-        guard !tableParagraphs.isEmpty || !imageParagraphs.isEmpty else { return [] }
+        // Standalone images and a document extension's width-dependent blocks
+        // (HTML images and tables) restyle in full. Their wide tables join
+        // the Markdown ones in the result, which the caller takes for every
+        // wide table there is.
+        let fullParagraphs = (imageParagraphs + parsed.documentScans.widthDependentParagraphs(in: nsText)).filter(shown)
+        let tableParagraphs = parsed.tableParagraphRanges.filter(shown)
+        guard !tableParagraphs.isEmpty || !fullParagraphs.isEmpty else { return [] }
 
         activeTokenIndices = activeTokenIndices(
             parsed: parsed,
@@ -493,10 +529,11 @@ extension NativeTextViewCoordinator {
             in: nsText,
             suppressed: !textView.isEditable
         )
-        if !imageParagraphs.isEmpty {
-            restyleTextView(
+        var wideTableAnchorRanges: [NSRange] = []
+        if !fullParagraphs.isEmpty {
+            wideTableAnchorRanges += restyleTextView(
                 textView,
-                paragraphCandidates: imageParagraphs,
+                paragraphCandidates: fullParagraphs,
                 tokens: parsed.tokens,
                 classified: parsed.classified,
                 blocks: parsed.blocks,
@@ -504,9 +541,9 @@ extension NativeTextViewCoordinator {
             )
         }
 
-        guard !tableParagraphs.isEmpty else { return [] }
+        guard !tableParagraphs.isEmpty else { return wideTableAnchorRanges }
 
-        return restyleTextView(
+        return wideTableAnchorRanges + restyleTextView(
             textView,
             paragraphCandidates: tableParagraphs,
             tokens: parsed.tokens,

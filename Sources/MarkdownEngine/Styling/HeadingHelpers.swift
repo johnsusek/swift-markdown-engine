@@ -10,6 +10,28 @@ import AppKit
 
 enum HeadingHelpers {
 
+    /// A heading's font and paragraph style at `level`, shared by Markdown and
+    /// HTML headings so both look the same.
+    static func presentation(
+        level: Int, baseFont: NSFont, configuration: HeadingStyle, paragraphSpacing: CGFloat
+    ) -> (font: NSFont, paragraph: NSMutableParagraphStyle) {
+        let size = baseFont.pointSize * configuration.fontMultiplier(for: level)
+        let sizedFont = NSFont(name: baseFont.fontName, size: size) ?? .systemFont(ofSize: size)
+        let font = adding(.bold, to: sizedFont)
+        let lineHeight = ceil(font.ascender - font.descender + font.leading) + 1
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.minimumLineHeight = lineHeight
+        paragraph.maximumLineHeight = lineHeight
+        paragraph.paragraphSpacingBefore = font.pointSize * configuration.topSpacingEm(for: level)
+        paragraph.paragraphSpacing = configuration.bottomSpacing ?? paragraphSpacing
+        return (font, paragraph)
+    }
+
+    static func adding(_ extra: NSFontDescriptor.SymbolicTraits, to font: NSFont) -> NSFont {
+        let merged = font.fontDescriptor.symbolicTraits.union(extra)
+        return NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(merged), size: font.pointSize) ?? font
+    }
+
     /// Use heading context to scale LaTeX font size consistently with surrounding text.
     /// `headings` is the document's heading tokens, built once per styling pass —
     /// scanning all tokens per LaTeX token here was O(#latex × #tokens).

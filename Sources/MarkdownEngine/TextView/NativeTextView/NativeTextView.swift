@@ -41,6 +41,7 @@ final class NativeTextView: NSTextView {
     // MARK: Configuration
     var configuration: MarkdownEditorConfiguration = .default {
         didSet {
+            updateDisplayReplacementDelegate()
             overscrollPercent = configuration.overscroll.percent
             maxOverscrollPoints = configuration.overscroll.maxPoints
             minOverscrollPoints = configuration.overscroll.minPoints
@@ -213,6 +214,11 @@ final class NativeTextView: NSTextView {
         // Forward appearance changes to the embedder's highlighter via its registered notification.
         if let name = configuration.services.syntaxHighlighter.appearanceDidChangeNotification {
             NotificationCenter.default.post(name: name, object: self)
+        }
+        // A document extension can pick its content by appearance (a `<picture>`'s dark source).
+        if !configuration.documentExtensions.isEmpty, let coordinator = delegate as? NativeTextViewCoordinator {
+            let paragraphs = coordinator.parsedDocument(for: string).documentScans.appearanceDependentParagraphs(in: string as NSString)
+            if !paragraphs.isEmpty { coordinator.restyleParagraphs(paragraphs, in: self) }
         }
     }
 
