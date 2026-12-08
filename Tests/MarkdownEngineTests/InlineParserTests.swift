@@ -264,7 +264,7 @@ struct InlineParserTests {
         ])
     }
 
-    // MARK: - Strikethrough (extension-supplied `~~…~~` span)
+    // MARK: - Strikethrough (extension-supplied `~…~` and `~~…~~` spans)
 
     private var strikeRegistry: ExtensionRegistry {
         ExtensionRegistry(extensions: [StrikethroughExtension()])
@@ -299,6 +299,30 @@ struct InlineParserTests {
     @Test("~~abc~~~ stays literal (closer must not extend a longer run)")
     func strikethroughRejectsCloserRun() {
         #expect(InlineParser.parse("~~abc~~~", registry: strikeRegistry) == [.text(r(0, 8))])
+    }
+
+    @Test("a single tilde strikes through like a double")
+    func singleTildeStrikethrough() {
+        #expect(InlineParser.parse("~x~", registry: strikeRegistry) == [
+            strike(range: r(0, 3), markers: [r(0, 1), r(2, 1)], children: [.text(r(1, 1))]),
+        ])
+        let html = MarkdownHTMLRenderer.html(from: "~single~ ~~double~~ ~~~literal~~~", extensions: [StrikethroughExtension()])
+        #expect(html.contains("<del>single</del> <del>double</del> ~~~literal~~~"))
+    }
+
+    @Test("single tildes that do not flank text stay literal", arguments: [
+        "Projects go in ~/Code, clones in ~/Repos",
+        "takes ~5 min, at most ~10",
+        "a ~ b ~ c",
+    ])
+    func singleTildeInProseStaysLiteral(_ source: String) {
+        #expect(InlineParser.parse(source, registry: strikeRegistry) == [.text(r(0, source.utf16.count))])
+    }
+
+    @Test("a closer that cannot close lets a later opener pair with the next one")
+    func singleTildeSkipsNonClosingCloser() {
+        let html = MarkdownHTMLRenderer.html(from: "Both ~/Code and ~/Repos are gone~", extensions: [StrikethroughExtension()])
+        #expect(html.contains("Both ~/Code and <del>/Repos are gone</del>"))
     }
 
     @Test("strikethrough wraps emphasis")

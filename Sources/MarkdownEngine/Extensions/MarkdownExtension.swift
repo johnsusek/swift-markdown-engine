@@ -43,6 +43,8 @@ public protocol MarkdownExtension: Sendable {
     var id: String { get }
     /// Inline span form; `nil` when the extension has none (default).
     var inline: InlineSyntax? { get }
+    /// Other delimiter pairs for the same inline styling, tried after the primary pair.
+    var additionalInlineSyntax: [InlineSyntax] { get }
     /// Fenced block form; `nil` when the extension has none (default).
     var block: BlockSyntax? { get }
     /// Attributes applied to the construct's CONTENT range (between the
@@ -59,6 +61,7 @@ public extension MarkdownExtension {
     // inert extension. If your construct never fires, check these two names
     // first.
     var inline: InlineSyntax? { nil }
+    var additionalInlineSyntax: [InlineSyntax] { [] }
     var block: BlockSyntax? { nil }
 }
 
@@ -111,14 +114,10 @@ struct ExtensionRegistry {
             return
         }
         self.directives = directives
-        self.entries = extensions.compactMap { ext in
-            guard let syntax = ext.inline else { return nil }
-            return Entry(
-                id: ext.id,
-                open: Array(syntax.open.utf16),
-                close: Array(syntax.close.utf16),
-                syntax: syntax
-            )
+        self.entries = extensions.flatMap { ext in
+            ([ext.inline].compactMap { $0 } + ext.additionalInlineSyntax).map { syntax in
+                Entry(id: ext.id, open: Array(syntax.open.utf16), close: Array(syntax.close.utf16), syntax: syntax)
+            }
         }
         self.blockEntries = extensions.compactMap { ext in
             guard let block = ext.block, !block.fence.isEmpty else { return nil }
@@ -133,10 +132,10 @@ struct ExtensionRegistry {
         let extensionFingerprint = extensions
             .map { ext in
                 var parts = [framed(ext.id)]
-                if let s = ext.inline {
+                for s in [ext.inline].compactMap({ $0 }) + ext.additionalInlineSyntax {
                     parts += ["i", framed(s.open), framed(s.close),
                               "\(s.parsesContent)", "\(s.requiresNonEmptyContent)",
-                              "\(s.rejectsOpenerRun)", "\(s.rejectsCloserRun)"]
+                              "\(s.rejectsOpenerRun)", "\(s.rejectsCloserRun)", "\(s.requiresFlanking)"]
                 }
                 if let b = ext.block {
                     parts += ["b", framed(b.fence)]

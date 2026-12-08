@@ -41,6 +41,10 @@ public struct InlineSyntax: Sendable, Equatable {
     /// Reject when the character after `close` equals `close`'s last character.
     /// `~~` uses this (strict GFM-ish run handling); `==` does not. Default `false`.
     public var rejectsCloserRun: Bool
+    /// Hold the delimiters to CommonMark's flanking rule: `open` must be
+    /// left-flanking and `close` right-flanking. A one-character delimiter
+    /// needs it so prose stays literal: `~/a and ~/b`, `a ~ b ~ c`. Default `false`.
+    public var requiresFlanking: Bool
 
     public init(
         open: String,
@@ -48,7 +52,8 @@ public struct InlineSyntax: Sendable, Equatable {
         parsesContent: Bool = true,
         requiresNonEmptyContent: Bool = true,
         rejectsOpenerRun: Bool = true,
-        rejectsCloserRun: Bool = false
+        rejectsCloserRun: Bool = false,
+        requiresFlanking: Bool = false
     ) {
         self.open = open
         self.close = close
@@ -56,6 +61,7 @@ public struct InlineSyntax: Sendable, Equatable {
         self.requiresNonEmptyContent = requiresNonEmptyContent
         self.rejectsOpenerRun = rejectsOpenerRun
         self.rejectsCloserRun = rejectsCloserRun
+        self.requiresFlanking = requiresFlanking
     }
 }
 
