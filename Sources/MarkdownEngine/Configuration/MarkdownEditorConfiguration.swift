@@ -95,6 +95,13 @@ public struct MarkdownEditorConfiguration: Sendable {
     public var directives: [any MarkdownDirective]
     /// Marker configuration for ``directives`` (default `@`).
     public var directiveSettings: DirectiveRegistrySettings
+    /// Applies a change to `text` from outside the editor (a file reloaded from
+    /// disk) as one edit over the span that differs, undoable under this name, so
+    /// ⌘Z brings the previous text back and the selection and scroll stay put.
+    /// `nil`, the default, replaces the document instead, and its undo history is
+    /// dropped at next use. A text whose wiki links carry ids is always replaced:
+    /// the ids live in a side channel the edit does not carry.
+    public var externalEditUndoName: String?
 
     public init(
         theme: MarkdownEditorTheme = .default,
@@ -125,7 +132,8 @@ public struct MarkdownEditorConfiguration: Sendable {
         extensions: [any MarkdownExtension] = [],
         cursorFollowsSpanInk: Bool = false,
         directives: [any MarkdownDirective] = [],
-        directiveSettings: DirectiveRegistrySettings = .default
+        directiveSettings: DirectiveRegistrySettings = .default,
+        externalEditUndoName: String? = nil
     ) {
         self.theme = theme
         self.services = services
@@ -156,6 +164,7 @@ public struct MarkdownEditorConfiguration: Sendable {
         self.cursorFollowsSpanInk = cursorFollowsSpanInk
         self.directives = directives
         self.directiveSettings = directiveSettings
+        self.externalEditUndoName = externalEditUndoName
     }
 
     public static let `default` = MarkdownEditorConfiguration()
