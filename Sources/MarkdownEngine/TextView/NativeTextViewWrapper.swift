@@ -681,6 +681,11 @@ public struct NativeTextViewWrapper: NSViewRepresentable {
         if fontChanged {
             context.coordinator.didInitialFormatting = false
         }
+        if !isNodeSwitch, context.coordinator.didInitialFormatting,
+           let undoName = configuration.externalEditUndoName,
+           context.coordinator.applyExternalEdit(text, named: undoName, to: textView) {
+            return
+        }
         // SwiftUI can hand over the new documentId one pass before its text (Nodes
         // loads the file after the switch): this pass then still carries the
         // outgoing document's. Read before the rebuild moves `lastSyncedText`.
