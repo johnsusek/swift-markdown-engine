@@ -21,6 +21,8 @@ extension NativeTextView {
 
         let pasteboard = NSPasteboard.general
 
+        if onPaste?(pasteboard) == true { return }
+
         if let imageEmbed = onPasteImage?(pasteboard), !imageEmbed.isEmpty {
             insertBlockEmbed(imageEmbed)
             return
@@ -71,7 +73,12 @@ extension NativeTextView {
             }
         }
 
-        pasteAsPlainText(sender)
+        super.pasteAsPlainText(sender)
+    }
+
+    override func pasteAsPlainText(_ sender: Any?) {
+        if isEditable, onPaste?(NSPasteboard.general) == true { return }
+        super.pasteAsPlainText(sender)
     }
 
     /// Insert pasted content as its own coalescing-fenced undo step: the paste
@@ -203,6 +210,13 @@ extension NativeTextView {
 
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         if let undoState = validateUndoItem(item) { return undoState }
+        if item.action == #selector(paste(_:)) || item.action == #selector(pasteAsPlainText(_:)),
+           isEditable, onPaste != nil, NSPasteboard.general.types?.isEmpty == false {
+            return true
+        }
+        if item.action == #selector(performTextFinderAction(_:)), let findTarget {
+            return (findTarget as? NSUserInterfaceValidations)?.validateUserInterfaceItem(item) ?? true
+        }
         if item.action == #selector(paste(_:)) {
             let pasteboard = NSPasteboard.general
             if PasteboardImageReader.canPasteImage(from: pasteboard) { return true }

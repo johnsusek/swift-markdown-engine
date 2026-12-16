@@ -954,6 +954,10 @@ extension NativeTextViewCoordinator {
     }
 
     public func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if let nativeTextView = textView as? NativeTextView,
+           nativeTextView.onCommand?(commandSelector) == true {
+            return true
+        }
         // Raw mode: default key handling (no ⇧⇥ outdent, no preview routing).
         if configuration.rawSourceMode { return false }
         if commandSelector == #selector(NSResponder.insertBacktab(_:)) {

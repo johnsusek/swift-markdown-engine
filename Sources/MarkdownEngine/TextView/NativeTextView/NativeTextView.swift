@@ -52,6 +52,12 @@ final class NativeTextView: NSTextView {
 
     // MARK: Editor wiring
     var onPasteImage: ((NSPasteboard) -> String?)?
+    /// First chance at Paste and Paste and Match Style (`NativeTextView+PasteHandling`).
+    var onPaste: ((NSPasteboard) -> Bool)?
+    /// First chance at a key command (`NativeTextViewCoordinator.textView(_:doCommandBy:)`).
+    var onCommand: ((Selector) -> Bool)?
+    /// Takes the Find commands in place of this text view (`NativeTextView+FindTarget`).
+    weak var findTarget: NSResponder?
     /// Files dropped onto the text (`NativeTextView+FileDrop`). Only whether one is
     /// set changes the registered drag types.
     var fileDrop: EditorFileDrop? {

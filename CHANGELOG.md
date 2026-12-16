@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `NativeTextViewWrapper.onCommand`, `onPaste` and `findTarget` give an embedder the first chance at the editor's input, for an editor that is one part of a larger view such as a chat composer. `onCommand` sees each key command (`insertNewline(_:)`, `insertTab(_:)`) before the engine routes it and can consume it, so Return can send. `onPaste` sees Paste and Paste and Match Style before the engine reads the pasteboard and can take it, as an attachment say, inserting nothing. `findTarget` takes the Find commands and their validation, so Find in a composer can search the transcript above it. All three are nil by default, and the editor behaves as before.
 - `ImageEmbedStyle.resizeHandle` (`ImageResizeHandleStyle`) puts a grip on the open image's bottom-right corner and a line round the image. Dragging it writes the width into the text as `![[Name|300]]`, live, in steps of `step` points and as one undo step ("Resize Image"). At the column's edge the width comes out again (an image narrower than the column gets the column's width instead), and a double-click takes it out. Off by default. With a handle the widest image stops short of the column by the grip's overhang (`diameter / 2 + lineWidth`), so the grip stays on the corner at full width: the text view clips at the column.
 
 ### Changed
