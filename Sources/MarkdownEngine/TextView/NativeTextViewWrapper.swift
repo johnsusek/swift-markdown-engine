@@ -90,6 +90,22 @@ public struct NativeTextViewWrapper: NSViewRepresentable {
     /// `"![[my-image]]"`) to insert at the caret, or `nil` to fall through
     /// to the system's default plain-text paste.
     public var onPasteImage: ((NSPasteboard) -> String?)?
+    /// First chance at Paste and Paste and Match Style, before the engine's
+    /// own handling (``onPasteImage`` included). Return `true` when the
+    /// embedder took the pasteboard, e.g. as an attachment beside the text,
+    /// and nothing is inserted. While set, both commands are enabled for any
+    /// pasteboard content.
+    public var onPaste: ((NSPasteboard) -> Bool)?
+    /// First chance at a key command the text view is about to perform, such
+    /// as `insertNewline(_:)` or `insertTab(_:)`, before the engine's own
+    /// routing (list outdent, inline-preview keys). Return `true` to consume
+    /// it. A composer uses this to send on Return.
+    public var onCommand: ((Selector) -> Bool)?
+    /// Takes Find, Find Next and the other `performTextFinderAction(_:)`
+    /// commands, and their validation, in place of the editor. For an editor
+    /// that is one part of a larger view, such as a composer whose Find
+    /// searches the transcript above it. `nil` keeps them on the editor.
+    public weak var findTarget: NSResponder?
     /// Files dragged onto the text. Without it the text view keeps AppKit's own
     /// drag handling. See `EditorFileDrop`.
     public var fileDrop: EditorFileDrop?
@@ -184,6 +200,9 @@ public struct NativeTextViewWrapper: NSViewRepresentable {
         isEditable: Bool = true,
         isFocused: Binding<Bool>? = nil,
         onPasteImage: ((NSPasteboard) -> String?)? = nil,
+        onPaste: ((NSPasteboard) -> Bool)? = nil,
+        onCommand: ((Selector) -> Bool)? = nil,
+        findTarget: NSResponder? = nil,
         fileDrop: EditorFileDrop? = nil,
         onLinkActivation: ((MarkdownLinkActivation) -> Bool)? = nil,
         onLinkClick: ((String) -> Void)? = nil,
@@ -216,6 +235,9 @@ public struct NativeTextViewWrapper: NSViewRepresentable {
         self.isEditable = isEditable
         self.isFocused = isFocused
         self.onPasteImage = onPasteImage
+        self.onPaste = onPaste
+        self.onCommand = onCommand
+        self.findTarget = findTarget
         self.fileDrop = fileDrop
         self.onLinkActivation = onLinkActivation
         self.onLinkClick = onLinkClick
@@ -344,6 +366,9 @@ public struct NativeTextViewWrapper: NSViewRepresentable {
         textView.isAutomaticDataDetectionEnabled = true
         textView.isAutomaticDashSubstitutionEnabled = false
         textView.onPasteImage = onPasteImage
+        textView.onPaste = onPaste
+        textView.onCommand = onCommand
+        textView.findTarget = findTarget
         textView.fileDrop = fileDrop
         if #available(macOS 15.1, *) {
             // Inline: rewrites morph in place. On 15.1–26 the text below a rewrite dims
@@ -532,6 +557,9 @@ public struct NativeTextViewWrapper: NSViewRepresentable {
         }
 
         textView.onPasteImage = onPasteImage
+        textView.onPaste = onPaste
+        textView.onCommand = onCommand
+        textView.findTarget = findTarget
         textView.fileDrop = fileDrop
         textView.isCursorExcluded = isCursorExcluded
         textView.setPlaceholder(placeholder)
