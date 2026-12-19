@@ -92,4 +92,26 @@ struct HeadingAnchorTests {
         let expected = hostConsumes ? source.utf16.count : NSMaxRange(heading)
         #expect(textView.selectedRange() == NSRange(location: expected, length: 0))
     }
+
+    @Test func aHostRevealsAnAnchor() async {
+        _ = NSApplication.shared
+        let source = "Text\n\n## Usage\n\nEnd"
+        let wrapper = NativeTextViewWrapper(text: .constant(source), configuration: .default)
+        let coordinator = wrapper.makeCoordinator()
+        coordinator.lastComputedStorage = source
+        let textView = NativeTextView(frame: NSRect(x: 0, y: 0, width: 320, height: 120))
+        textView.string = source
+        textView.delegate = coordinator
+        coordinator.textView = textView
+
+        #expect(textView.revealMarkdownAnchor("usage"))
+        #expect(!textView.revealMarkdownAnchor("missing"))
+        #expect(!NSTextView().revealMarkdownAnchor("usage"))
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+
+        let heading = (source as NSString).range(of: "## Usage")
+        #expect(textView.selectedRange() == NSRange(location: NSMaxRange(heading), length: 0))
+    }
 }
