@@ -370,12 +370,9 @@ extension NativeTextView {
             propagateCaretRevealToEnclosingScroller(range: range)
             return
         }
-        // Only the reading column needs manual reveal; default keeps AppKit's native implementation.
-        guard configuration.readingWidth != nil else {
-            super.scrollRangeToVisible(range)
-            return
-        }
-        // Explicit reveal: native scrollRangeToVisible can't position the container's centered subview.
+        // Explicit reveal: the text view sits in a container inside the
+        // scroll view, with or without a reading column, so native
+        // scrollRangeToVisible leaves the clip view where it is.
         // A caret at the document end has no fragment at its location; step back one
         // char there so the last line's fragment is found (else nothing reveals).
         let docLength = (self.string as NSString).length
