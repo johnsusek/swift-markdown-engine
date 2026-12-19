@@ -77,3 +77,19 @@ extension NativeTextViewCoordinator {
         return nil
     }
 }
+
+public extension NSTextView {
+    /// Scrolls an editor's text view to the heading `fragment` names, as a
+    /// `[label](#fragment)` link in the document would, and puts the caret
+    /// there. For a host that opens a document at an anchor, such as a link
+    /// to `other.md#usage` from another file.
+    ///
+    /// - Parameter fragment: A GitHub-style heading anchor, without `#`.
+    /// - Returns: False when the text view is not a Markdown editor's or no
+    ///   heading has that anchor.
+    @discardableResult
+    func revealMarkdownAnchor(_ fragment: String) -> Bool {
+        guard let coordinator = delegate as? NativeTextViewCoordinator else { return false }
+        return coordinator.scrollToAnchor(named: fragment, in: self)
+    }
+}
