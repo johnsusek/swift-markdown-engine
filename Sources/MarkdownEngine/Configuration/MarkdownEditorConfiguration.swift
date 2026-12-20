@@ -709,10 +709,19 @@ public struct TableStyle: Sendable {
     public var cellInsets: TextInsets
     /// Spacing above a table in points. Nil uses half the default line height.
     public var topSpacing: CGFloat?
+    /// Whether a table narrower than the text column widens to fill it, as a
+    /// table with `width: 100%` does in a browser. The spare width goes to the
+    /// columns in proportion to their content. False keeps the natural width.
+    public var fillsWidth: Bool
 
-    public init(cellInsets: TextInsets = TextInsets(horizontal: 12, vertical: 6), topSpacing: CGFloat? = nil) {
+    public init(
+        cellInsets: TextInsets = TextInsets(horizontal: 12, vertical: 6),
+        topSpacing: CGFloat? = nil,
+        fillsWidth: Bool = false
+    ) {
         self.cellInsets = cellInsets
         self.topSpacing = topSpacing
+        self.fillsWidth = fillsWidth
     }
 
     public static let `default` = TableStyle()

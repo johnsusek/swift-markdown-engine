@@ -165,8 +165,9 @@ extension MarkdownStyler {
         // never share a cached image.
         let extensionKey = ctx.configuration.extensionRegistry.fingerprint
         let insets = ctx.configuration.table.cellInsets
-        let insetKey = "\(insets.horizontal)|\(insets.vertical)"
-        let key = (themeKeyPrefix(ctx: ctx, appearance: appearance) + "|x\(extensionKey)|w\(widthKey)|\(insetKey)|" + source) as NSString
+        let fillsWidth = ctx.configuration.table.fillsWidth
+        let layoutKey = "\(insets.horizontal)|\(insets.vertical)|\(fillsWidth ? "fill" : "natural")"
+        let key = (themeKeyPrefix(ctx: ctx, appearance: appearance) + "|x\(extensionKey)|w\(widthKey)|\(layoutKey)|" + source) as NSString
         if let cached = tableImageCache.object(forKey: key) {
             return (cached, false)
         }
@@ -179,6 +180,7 @@ extension MarkdownStyler {
             appearance: appearance,
             availableWidth: availableWidth,
             cellInsets: insets,
+            fillsWidth: fillsWidth,
             extensions: ctx.configuration.extensions
         )
         tableImageCache.setObject(image, forKey: key, cost: tableImageCost(image.size))
@@ -546,6 +548,7 @@ extension MarkdownStyler {
         appearance: NSAppearance,
         availableWidth: CGFloat,
         cellInsets: TextInsets,
+        fillsWidth: Bool,
         extensions: [any MarkdownExtension] = []
     ) -> NSImage {
         let columnCount = table.alignments.count
@@ -641,7 +644,10 @@ extension MarkdownStyler {
         //   distributed proportionally to each column's (max − min) stretch;
         // - even the minimums don't fit (many-column tables) → columns stay at
         //   their minimums, the table renders wider than the container, and
-        //   the horizontal-scroll overlay takes over as before.
+        //   the horizontal-scroll overlay takes over as before;
+        // - narrower than the available width and `fillsWidth` is set → each
+        //   column takes a share of the spare width in proportion to its
+        //   maximum, as a browser shares it out under `width: 100%`.
         let chrome = CGFloat(columnCount) * 2 * cellHPadding
             + CGFloat(columnCount + 1) * borderWidth
         let contentAvailable = availableWidth - chrome
@@ -658,6 +664,14 @@ extension MarkdownStyler {
                     mn + (mx - mn) / totalStretch * extra
                 }
             }
+        }
+        let fills = fillsWidth && contentAvailable > sumMax
+        if fills {
+            // Whole points keep the column separators on pixel boundaries; the
+            // last column takes what the rounding left over.
+            let spare = contentAvailable - sumMax
+            columnWidths = maxWidths.map { floor($0 + $0 / sumMax * spare) }
+            columnWidths[columnCount - 1] = contentAvailable - columnWidths.dropLast().reduce(0, +)
         }
 
         // Per-row heights: each row is as tall as its tallest (wrapped) cell.
@@ -679,7 +693,9 @@ extension MarkdownStyler {
             }
         }
 
-        let totalWidth = columnWidths.reduce(0, +)
+        // A filling table is exactly the available width: summing its columns
+        // back up could land an ulp over it and read as a table to scroll.
+        let totalWidth = fills ? availableWidth : columnWidths.reduce(0, +)
             + CGFloat(columnCount) * 2 * cellHPadding
             + CGFloat(columnCount + 1) * borderWidth
         let totalHeight = rowContentHeights.reduce(0) { $0 + $1 + 2 * cellVPadding }

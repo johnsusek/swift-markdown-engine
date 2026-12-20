@@ -26,9 +26,11 @@ struct TableWrappingTests {
     | GbR | Notar und Handelsregister etwa dreihundert bis fünfhundert Euro | Gesellschaftervertrag empfohlen, Anwalt fünfhundert bis eintausendfünfhundert |
     """
 
-    private func render(_ source: String, availableWidth: CGFloat) throws -> NSImage {
+    private func render(_ source: String, availableWidth: CGFloat, fillsWidth: Bool = false) throws -> NSImage {
         let parsed = try #require(MarkdownStyler.parseTableSource(source))
         let font = NSFont.systemFont(ofSize: 15)
+        var configuration = MarkdownEditorConfiguration.default
+        configuration.table.fillsWidth = fillsWidth
         var ctx = MarkdownStyler.StylingContext(
             nsText: source as NSString,
             tokens: [],
@@ -39,7 +41,7 @@ struct TableWrappingTests {
             baseDefaultLineHeight: 18,
             codeBackgroundColor: .windowBackgroundColor,
             latexMarkerFont: font,
-            configuration: .default,
+            configuration: configuration,
             wikiLinkIDProvider: { _ in nil }
         )
         ctx.scopeBounds = nil
@@ -94,6 +96,40 @@ struct TableWrappingTests {
         let image = try render(source, availableWidth: 650)
         // Far below the available width — no artificial stretching.
         #expect(image.size.width < 200)
+    }
+
+    // A fractional width is the hard case: a table summed back up from its
+    // columns could land an ulp over it and be taken for one that scrolls.
+    @Test(arguments: [650, 613.333_333_333_333_3, 481.7] as [CGFloat])
+    func fillingTableTakesExactlyTheAvailableWidth(availableWidth: CGFloat) throws {
+        let source = "| a | b | c |\n|---|---|---|\n| 1 | 2 | 3 |"
+        let image = try render(source, availableWidth: availableWidth, fillsWidth: true)
+        #expect(image.size.width == availableWidth)
+    }
+
+    @Test func fillingLeavesATableThatAlreadyWrapsAlone() throws {
+        let natural = try render(wideSource, availableWidth: 650)
+        let filling = try render(wideSource, availableWidth: 650, fillsWidth: true)
+        #expect(filling.size == natural.size)
+    }
+
+    @Test func fillingLeavesATableThatScrollsAlone() throws {
+        let source = """
+        | A | B |
+        |---|---|
+        | Donaudampfschifffahrtsgesellschaftskapitän | x |
+        """
+        let natural = try render(source, availableWidth: 200)
+        let filling = try render(source, availableWidth: 200, fillsWidth: true)
+        #expect(filling.size == natural.size)
+    }
+
+    @Test func fillingAndNaturalTablesNeverShareAnImage() throws {
+        let source = "| fillcache | test |\n|---|---|\n| 1 | 2 |"
+        let natural = try render(source, availableWidth: 650)
+        let filling = try render(source, availableWidth: 650, fillsWidth: true)
+        #expect(natural.size.width < 200)
+        #expect(filling.size.width == 650)
     }
 
     @Test func differentAvailableWidthsRenderFreshImages() throws {
