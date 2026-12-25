@@ -28,6 +28,18 @@ extension NativeTextView {
             return
         }
 
+        // Inside a code block the paste goes in as copied: no HTML conversion,
+        // bullet normalization, blank-line collapsing or trimming.
+        let sel = selectedRange()
+        if let content = codeBlockContent(containing: sel),
+           let pasted = pasteboard.string(forType: .string), !pasted.isEmpty {
+            var code = MarkdownLists.codePaste(Self.normalizingLineEndings(pasted))
+            // At the start of the closing fence line: keep the fence on its own line.
+            if sel.location == NSMaxRange(content), !code.hasSuffix("\n") { code += "\n" }
+            insertPasted(MarkdownLists.blockquoteContinuedPaste(code, at: sel.location, in: string), replacementRange: sel)
+            return
+        }
+
         // Our own copy: prefer the private raw-markdown flavor so an in-app
         // copy→paste round-trips byte-exact. The derived HTML flavor is lossy
         // (e.g. the HTML renderer drops the `|UUID` of a wiki link), so this
@@ -35,7 +47,7 @@ extension NativeTextView {
         if let ownMarkdown = pasteboard.string(forType: MarkdownPasteboardWriter.markdownType) {
             let sanitized = sanitizePastedText(ownMarkdown)
             if !sanitized.isEmpty {
-                insertPreservingBlockquote(sanitized, storageForm: true)
+                insertShapedPaste(sanitized, storageForm: true)
                 return
             }
         }
@@ -52,7 +64,7 @@ extension NativeTextView {
            let markdown = HTMLToMarkdownConverter.markdown(fromHTML: html) {
             let sanitized = sanitizePastedText(markdown)
             if !sanitized.isEmpty {
-                insertPreservingBlockquote(sanitized)
+                insertShapedPaste(sanitized)
                 return
             }
         }
@@ -60,7 +72,7 @@ extension NativeTextView {
         if let pasted = pasteboard.string(forType: .string) {
             let sanitized = sanitizePastedText(pasted)
             if !sanitized.isEmpty {
-                insertPreservingBlockquote(sanitized)
+                insertShapedPaste(sanitized)
                 return
             }
         }
@@ -68,7 +80,7 @@ extension NativeTextView {
         if let fileText = textFromPastedFileURL(pasteboard: pasteboard) {
             let sanitized = sanitizePastedText(fileText)
             if !sanitized.isEmpty {
-                insertPreservingBlockquote(sanitized)
+                insertShapedPaste(sanitized)
                 return
             }
         }
@@ -91,13 +103,26 @@ extension NativeTextView {
         breakUndoCoalescing()
     }
 
-    /// Insert pasted text, extending the `>` prefix to every line when the
-    /// caret sits on a blockquote line — so a multi-line paste stays quoted
-    /// instead of only its first line landing after the existing marker.
+    /// Content range of the fenced code block holding all of `range`: from the
+    /// line after the opening fence up to the start of the closing fence line.
+    private func codeBlockContent(containing range: NSRange) -> NSRange? {
+        guard let coordinator = delegate as? NativeTextViewCoordinator else { return nil }
+        return coordinator.parsedDocument(for: string).codeTokens.first {
+            $0.kind == .codeBlock && $0.contentRange.location <= range.location
+                && NSMaxRange(range) <= NSMaxRange($0.contentRange)
+        }?.contentRange
+    }
+
+    /// Insert pasted text fitted to the list item or quote the caret is on
+    /// (`MarkdownLists.shapedPaste`): a multi-line paste stays quoted or nested,
+    /// and an empty item or quote doesn't gain a second marker.
     /// `storageForm`: our own copy, whose links carry their ids (`storageMarkdown`).
-    private func insertPreservingBlockquote(_ text: String, storageForm: Bool = false) {
+    private func insertShapedPaste(_ text: String, storageForm: Bool = false) {
         let sel = selectedRange()
-        var prepared = MarkdownLists.blockquoteContinuedPaste(text, at: sel.location, in: string)
+        // Shape against the line as it reads once the selection is gone, so
+        // replacing an item's whole text counts as pasting onto an empty item.
+        let remaining = (string as NSString).replacingCharacters(in: sel, with: "")
+        var prepared = MarkdownLists.shapedPaste(text, at: sel.location, in: remaining)
         // A paste ENDING in a table row would park the caret inside the table,
         // keeping its raw pipe source on screen. Add a line break so the caret
         // lands on a fresh line below and the table renders immediately.
@@ -194,8 +219,13 @@ extension NativeTextView {
         return nil
     }
 
+    /// CRLF and lone CR become LF, so line-based shaping sees whole lines.
+    private static func normalizingLineEndings(_ s: String) -> String {
+        s.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+    }
+
     private func sanitizePastedText(_ s: String) -> String {
-        var out = s
+        var out = Self.normalizingLineEndings(s)
         // Normalize pasted bullet glyphs (• ‣ ◦ ·) at line start to Markdown '- ' lists.
         if let bulletRegex = try? NSRegularExpression(pattern: #"^([ \t]*)[•‣◦·][ \t]+"#, options: [.anchorsMatchLines]) {
             let nsRange = NSRange(location: 0, length: (out as NSString).length)
